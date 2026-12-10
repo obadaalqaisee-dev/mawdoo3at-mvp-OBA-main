@@ -82,7 +82,7 @@ The full diagrams are available in [`docs/architecture.mmd`](docs/architecture.m
 - **Backend:** Django JSON endpoints with explicit validation, persistence, audit events, and a health route.
 - **Database:** SQLite fallback for local/demo operation and MySQL-compatible managed database through `DATABASE_URL`, using PyMySQL and TLS options.
 - **Risk model:** explainable Python baseline for the MVP; production target is a reproducible training/evaluation pipeline with calibrated probabilities and model registry controls.
-- **AI agent:** server-side platform LLM invocation using `gpt-5-mini` when configured, with deterministic fallback behavior when the LLM is unavailable.
+- **AI agent:** server-side LLM invocation through Groq's free OpenAI-compatible API (default model `llama-3.3-70b-versatile`, set by `LLM_MODEL`) when configured, with deterministic fallback behavior when the LLM is unavailable.
 - **Data:** UCI Statlog German Credit Data for research scaffolding only. Production training data must be lender-owned, legally usable, consented where required, de-identified, and representative of the intended population.
 - **Future integrations:** credit bureau/KYC providers, document extraction, policy retrieval, notifications, identity and tenant management, billing, and monitoring APIs.
 
@@ -124,7 +124,7 @@ python3 scripts/prepare_loans_data.py
 4. Double-click **`run.bat`**. The app opens at http://127.0.0.1:8000/ . Keep the window open; press `Ctrl+C` to stop.
 5. Optional: double-click **`test.bat`** to run the automatic tests.
 
-To use the AI model, copy `.env.example` to `.env` and fill in `BUILT_IN_FORGE_API_URL` and `BUILT_IN_FORGE_API_KEY`; `run.bat` reads it. Without them the agent still works with its rules and ready summary.
+To use the AI model, get a free key from https://console.groq.com/keys, copy `.env.example` to `.env` and set `LLM_API_URL=https://api.groq.com/openai/v1`, `LLM_API_KEY` (your Groq key) and optionally `LLM_MODEL` (default `llama-3.3-70b-versatile`); `run.bat` reads it. Without them the agent still works with its rules and ready summary.
 
 The same steps by hand in Command Prompt:
 

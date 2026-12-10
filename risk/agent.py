@@ -49,13 +49,22 @@ class LLMUnavailable(Exception):
 
 def call_llm(messages: list, max_tokens: int = 650) -> str:
     """Send messages to the AI model and return its text. Raises LLMUnavailable if it cannot be reached."""
-    api_url = os.getenv("BUILT_IN_FORGE_API_URL")
-    api_key = os.getenv("BUILT_IN_FORGE_API_KEY")
+    api_url = os.getenv("LLM_API_URL") or os.getenv("BUILT_IN_FORGE_API_URL")
+    api_key = os.getenv("LLM_API_KEY") or os.getenv("BUILT_IN_FORGE_API_KEY")
+    model = os.getenv("LLM_MODEL") or "llama-3.3-70b-versatile"
     if not api_url or not api_key:
         raise LLMUnavailable("no AI key")
-    payload = json.dumps({"model": "gpt-5-mini", "max_completion_tokens": max_tokens, "messages": messages}).encode()
-    request = urllib.request.Request(f"{api_url.rstrip('/')}/v1/chat/completions", data=payload,
-                                     headers={"Authorization": f"Bearer {api_key}", "Content-Type": "application/json"})
+    base_url = api_url.rstrip("/")
+    if base_url.endswith("/chat/completions"):
+        endpoint = base_url
+    elif base_url.endswith("/v1"):
+        endpoint = f"{base_url}/chat/completions"
+    else:
+        endpoint = f"{base_url}/v1/chat/completions"
+    payload = json.dumps({"model": model, "max_completion_tokens": max_tokens, "messages": messages}).encode()
+    request = urllib.request.Request(endpoint, data=payload,
+                                     headers={"Authorization": f"Bearer {api_key}", "Content-Type": "application/json",
+                                              "User-Agent": "mawdoo3at-mvp/1.0"})
     try:
         with urllib.request.urlopen(request, timeout=12) as response:
             body = json.loads(response.read())

@@ -11,7 +11,7 @@ It describes the code in this repository as it is now.
 | Data source | 1,000 past German loans with their results. The agent compares each customer with the 50 most similar loans. | `data/processed/past_loans.csv`, `risk/data_source.py` |
 | AI agent | Reads the case, checks it, plans the next steps, runs its tools and writes a summary. It never approves or rejects. | `risk/workflow.py`, `risk/agent.py` |
 | Agent tools | Ask for documents, send to a senior reviewer, try a smaller loan or a shorter duration, prepare the approval checklist. | `risk/workflow.py` (`TOOLS`) |
-| AI model | `gpt-5-mini` through an OpenAI-style API. It chooses tools and writes the summary. Every answer is checked. | `risk/agent.py` (`call_llm`) |
+| AI model | `llama-3.3-70b-versatile` (set by `LLM_MODEL`) through Groq's free OpenAI-compatible API. It chooses tools and writes the summary. Every answer is checked. | `risk/agent.py` (`call_llm`) |
 | API | Evaluate, run the agent, mark a task done, record a decision, recent assessments, health. | `risk/urls.py` |
 | Error handling | Ready summary and rules plan when the AI fails, checks on AI answers, limits on all numbers, the agent continues if the data file is missing, clear messages on the page. | `risk/agent.py`, `risk/workflow.py`, `risk/views.py`, `risk/static/risk/js/app.js` |
 | Records | Assessments, agent runs (steps, summary, similar loans), agent tasks and decision events are saved. | `risk/models.py` |
@@ -27,7 +27,7 @@ It describes the code in this repository as it is now.
 - Check the licence on the UCI page before sharing the data file.
 
 ### AI agent
-- The AI model works only where the platform key is set (`BUILT_IN_FORGE_API_URL`, `BUILT_IN_FORGE_API_KEY`). Without it, the agent plans with rules and writes the ready summary.
+- The AI model works only where a Groq key is set (`LLM_API_URL`, `LLM_API_KEY`, optional `LLM_MODEL`; free key from https://console.groq.com/keys). Without it, the agent plans with rules and writes the ready summary.
 - The AI planner and summary were tested with simulated answers, not with the live model.
 - The checks on AI answers look for common English phrases. Unusual wording could pass. The real score is always shown next to the text.
 - The tools create tasks for the officer. They do not send emails or messages to the customer, and they do not read uploaded documents.

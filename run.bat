@@ -9,7 +9,7 @@ if not exist ".venv\Scripts\python.exe" (
   if not exist ".venv\Scripts\python.exe" exit /b 1
 )
 
-REM Optional: read settings such as BUILT_IN_FORGE_API_URL and BUILT_IN_FORGE_API_KEY from .env
+REM Optional: read settings such as LLM_API_URL, LLM_API_KEY and LLM_MODEL from .env
 if exist ".env" (
   for /f "usebackq eol=# tokens=1,* delims==" %%A in (".env") do set "%%A=%%B"
 )
