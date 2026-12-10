@@ -1,0 +1,40 @@
+flowchart TB
+  subgraph Experience[Experience layer]
+    UI[Django templates + progressive JavaScript]
+    Forms[Application intake form]
+    Review[Decision review workspace]
+  end
+  subgraph Application[Application layer]
+    API[Django JSON endpoints]
+    Agent[Credit Agent orchestration]
+    Policy[Decision policy and guardrails]
+  end
+  subgraph Intelligence[Intelligence layer]
+    Model[Transparent risk model baseline]
+    LLM[LLM explanation service]
+    Eval[Offline training and evaluation]
+  end
+  subgraph Data[Data layer]
+    DB[(SQLite / MySQL via Django ORM)]
+    Audit[(Decision event log)]
+    UCI[UCI research dataset]
+  end
+  subgraph Tools[External tools]
+    Registry[Model registry - future]
+    Bureau[Credit bureau / KYC APIs - future]
+    Notify[Notifications - future]
+  end
+  UI --> Forms
+  Forms --> API
+  API --> Policy
+  Policy --> Model
+  API --> Agent
+  Agent --> LLM
+  Agent --> Policy
+  API --> DB
+  API --> Audit
+  Eval --> UCI
+  Eval --> Registry
+  Agent -. optional future retrieval .-> Bureau
+  Agent -. optional workflow .-> Notify
+  Review --> API

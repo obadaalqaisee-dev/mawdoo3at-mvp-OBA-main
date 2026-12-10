@@ -1,0 +1,25 @@
+sequenceDiagram
+  participant Officer as Credit Officer
+  participant Web as Frontend
+  participant API as Django JSON API
+  participant Engine as Risk Engine
+  participant Agent as Credit Agent
+  participant LLM as LLM service
+  participant DB as Django ORM + Audit
+
+  Officer->>Web: Submit application fields
+  Web->>API: POST /api/assessments/evaluate
+  API->>Engine: validate + score(input)
+  Engine-->>API: risk score, band, contributions
+  API->>DB: persist assessment + event
+  API-->>Web: assessment result
+  Officer->>Web: Request AI brief
+  Web->>API: POST /api/agent/brief
+  API->>Agent: build grounded prompt
+  Agent->>LLM: explain fixed model output
+  LLM-->>Agent: concise analyst brief
+  Agent-->>API: validated brief or rules fallback
+  API-->>Web: brief + governance note
+  Officer->>Web: Record human decision
+  Web->>API: POST /api/assessments/:id/events
+  API->>DB: append immutable audit event

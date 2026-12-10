@@ -1,0 +1,14 @@
+flowchart LR
+  A[Credit officer enters application] --> B[Frontend validates fields]
+  B --> C[API creates assessment request]
+  C --> D[Risk engine validates and scores]
+  D --> E{Risk policy band}
+  E -->|Low| F[Recommend approve]
+  E -->|Medium| G[Route to manual review]
+  E -->|High| H[Recommend decline or restructure]
+  F --> I[Agent explains model drivers]
+  G --> I
+  H --> I
+  I --> J[Officer reviews evidence and records human decision]
+  J --> K[Persist assessment and audit event]
+  K --> L[Portfolio dashboard and monitoring]

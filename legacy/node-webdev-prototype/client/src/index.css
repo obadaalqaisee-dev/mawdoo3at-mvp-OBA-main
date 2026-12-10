@@ -1,0 +1,86 @@
+@import url('https://fonts.googleapis.com/css2?family=DM+Serif+Display&family=Inter:wght@400;500;600;700&display=swap');
+@import "tailwindcss";
+@import "tw-animate-css";
+
+@custom-variant dark (&:is(.dark *));
+
+@theme inline {
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+  --radius-sm: calc(var(--radius) - 4px);
+  --radius-md: calc(var(--radius) - 2px);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) + 4px);
+}
+
+:root { --background: #f5f7fa; --foreground: #11243b; --card: #ffffff; --card-foreground: #11243b; --primary: #11243b; --primary-foreground: #ffffff; --secondary: #eef2f5; --secondary-foreground: #11243b; --muted: #eef2f5; --muted-foreground: #687789; --accent: #fff1ec; --accent-foreground: #c64d39; --border: #dfe6ec; --input: #dfe6ec; --ring: #f46b4f; --radius: 0.75rem; }
+
+* { border-color: var(--border); }
+html { font-family: 'Inter', sans-serif; background: var(--background); }
+body { margin: 0; min-width: 320px; background: var(--background); color: var(--foreground); }
+button, input, select { font: inherit; }
+button, a, select { cursor: pointer; }
+.font-display { font-family: 'DM Serif Display', Georgia, serif; }
+
+.app-sidebar { position: fixed; z-index: 20; display: flex; height: 100vh; width: 250px; flex-direction: column; background: #11243b; padding: 26px 18px 20px; color: white; }
+.app-main { margin-left: 250px; min-height: 100vh; }
+.app-header { display: flex; min-height: 78px; align-items: center; justify-content: space-between; border-bottom: 1px solid #e5ebf0; background: rgba(255,255,255,0.72); padding: 0 34px; backdrop-filter: blur(18px); }
+.app-content { margin: 0 auto; max-width: 1480px; padding: 34px; }
+.app-footer { display: flex; justify-content: space-between; padding: 18px 34px 30px; color: #9aa6b2; font-size: 11px; }
+.brand-lockup { display: flex; align-items: center; gap: 10px; padding: 0 8px 32px; }
+.brand-mark { display: flex; height: 31px; width: 31px; align-items: center; justify-content: center; border-radius: 9px; background: #f46b4f; color: white; }
+.brand-name { font-size: 16px; font-weight: 700; letter-spacing: -0.03em; }
+.brand-subtitle { margin-top: 2px; color: #9eb1c7; font-size: 9px; font-weight: 600; letter-spacing: 0.11em; text-transform: uppercase; }
+.sidebar-section-label, .eyebrow { color: #8898aa; font-size: 10px; font-weight: 700; letter-spacing: 0.14em; text-transform: uppercase; }
+.sidebar-section-label { padding: 0 10px 10px; color: #71869c; }
+.sidebar-link { display: flex; width: 100%; align-items: center; gap: 11px; border-radius: 9px; padding: 11px 10px; color: #aebdcc; font-size: 12px; font-weight: 600; text-align: left; transition: all 160ms ease; }
+.sidebar-link:hover { background: rgba(255,255,255,0.06); color: white; }
+.sidebar-link.active { background: #1e3855; color: white; box-shadow: inset 3px 0 0 #f46b4f; }
+.sidebar-plus { margin-left: auto; display: flex; height: 19px; width: 19px; align-items: center; justify-content: center; border-radius: 6px; background: #f46b4f; color: white; }
+.sidebar-spacer { flex: 1; }
+.model-health { margin: 18px 4px; border: 1px solid rgba(255,255,255,0.09); border-radius: 12px; background: rgba(255,255,255,0.045); padding: 13px; }
+.sidebar-user { display: flex; align-items: center; gap: 9px; border-top: 1px solid rgba(255,255,255,0.1); padding: 18px 5px 0; }
+.header-icon, .mobile-menu { display: flex; height: 34px; width: 34px; align-items: center; justify-content: center; border: 1px solid #e1e8ee; border-radius: 9px; background: white; color: #697a8b; }
+.mobile-menu { display: none; }
+.hero-panel { position: relative; overflow: hidden; min-height: 315px; border-radius: 22px; background: #11243b; padding: 40px; box-shadow: 0 22px 70px rgba(17,36,59,0.17); }
+.hero-eyebrow { color: #9eb1c7; }
+.live-pulse { display: inline-block; width: 7px; height: 7px; margin-right: 6px; border-radius: 99px; background: #73e2a1; box-shadow: 0 0 0 4px rgba(115,226,161,0.12); }
+.hero-orbit { position: absolute; right: 7%; top: 50%; height: 250px; width: 250px; transform: translateY(-50%); opacity: 0.9; }
+.orbit-ring { position: absolute; inset: 0; border: 1px solid rgba(247,198,173,0.2); border-radius: 50%; }
+.orbit-ring-one { transform: rotate(34deg) scaleY(0.35); }
+.orbit-ring-two { transform: rotate(-34deg) scaleY(0.35); }
+.orbit-core { position: absolute; left: 50%; top: 50%; display: flex; height: 116px; width: 116px; transform: translate(-50%,-50%); flex-direction: column; align-items: center; justify-content: center; border: 1px solid rgba(247,198,173,0.42); border-radius: 50%; background: radial-gradient(circle at 45% 30%, #2d4d6e, #1a3049); box-shadow: 0 0 0 15px rgba(247,198,173,0.04), 0 0 60px rgba(244,107,79,0.18); }
+.orbit-core span { margin-top: 3px; color: #fff; font-size: 22px; font-weight: 700; letter-spacing: -0.05em; }
+.orbit-core small { color: #9eb1c7; font-size: 9px; letter-spacing: 0.08em; text-transform: uppercase; }
+.metric-card { border-color: #e2e9ef; box-shadow: 0 10px 35px rgba(16,31,52,0.035); }
+.metric-dot { display: block; height: 8px; width: 8px; border-radius: 99px; }
+.metric-dot-navy { background: #587a9c; }.metric-dot-coral { background: #f46b4f; }.metric-dot-mint { background: #62c891; }
+.activity-icon { display: flex; height: 32px; width: 32px; align-items: center; justify-content: center; border-radius: 9px; }
+.field-label { display: flex; flex-direction: column; gap: 7px; color: #536477; font-size: 11px; font-weight: 600; }
+.field-input { height: 38px; width: 100%; border: 1px solid #dfe6ec; border-radius: 8px; background: #fff; padding: 0 11px; color: #11243b; font-size: 13px; outline: none; transition: border 150ms ease, box-shadow 150ms ease; }
+.field-input:focus { border-color: #f46b4f; box-shadow: 0 0 0 3px rgba(244,107,79,0.11); }
+.currency-symbol { position: absolute; left: 12px; top: 10px; color: #9ba8b5; font-size: 13px; }
+.section-rule { display: flex; align-items: center; gap: 10px; color: #9aa6b2; font-size: 10px; font-weight: 700; letter-spacing: 0.13em; text-transform: uppercase; }
+.section-rule::after { height: 1px; flex: 1; background: #edf1f4; content: ''; }
+.empty-result-panel { border: 1px dashed #ced9e2; background: rgba(255,255,255,0.56); box-shadow: none; }
+.empty-icon { display: flex; height: 58px; width: 58px; align-items: center; justify-content: center; border-radius: 17px; background: #eaf0f5; color: #7b8fa3; }
+.decision-card { box-shadow: 0 12px 36px rgba(16,31,52,0.05); }
+.risk-score-ring { display: flex; height: 66px; width: 66px; align-items: center; justify-content: center; border: 7px solid currentColor; border-radius: 50%; flex-direction: column; line-height: 1; }
+.risk-score-ring span { font-size: 18px; font-weight: 700; }.risk-score-ring small { margin-top: 3px; font-size: 8px; opacity: 0.7; }
+.mini-stat { border: 1px solid rgba(17,36,59,0.08); border-radius: 10px; background: rgba(255,255,255,0.56); padding: 10px; }.mini-stat span { display: block; color: #687789; font-size: 10px; }.mini-stat strong { display: block; margin-top: 4px; color: #11243b; font-size: 16px; }
+@media (max-width: 1024px) { .hero-orbit { right: -4%; opacity: 0.5; } }
+@media (max-width: 800px) { .app-sidebar { transform: translateX(-100%); transition: transform 180ms ease; box-shadow: 15px 0 40px rgba(17,36,59,0.15); }.app-sidebar.mobile-open { transform: translateX(0); }.app-main { margin-left: 0; }.app-header { padding: 0 18px; }.app-content { padding: 24px 18px; }.app-footer { padding: 18px; }.mobile-menu { display: flex; }.hero-panel { padding: 30px 24px; }.hero-orbit { display: none; } }
+@media (max-width: 500px) { .app-header { min-height: 70px; }.hero-panel h1 { font-size: 34px; }.hero-panel { min-height: auto; }.app-footer { flex-direction: column; gap: 6px; }.risk-score-ring { height: 58px; width: 58px; }.decision-card .mini-stat { padding: 8px; } }

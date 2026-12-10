@@ -1,0 +1,16 @@
+{
+  "name": "mawdoo3at",
+  "version": "2.0.0",
+  "private": true,
+  "description": "Explainable credit risk intelligence SaaS powered by Django.",
+  "license": "MIT",
+  "scripts": {
+    "dev": ".venv/bin/python manage.py runserver 0.0.0.0:${PORT:-3000}",
+    "start": ".venv/bin/python manage.py migrate --noinput && .venv/bin/python manage.py collectstatic --noinput && .venv/bin/python manage.py runserver 0.0.0.0:${PORT:-3000}",
+    "build": ".venv/bin/python manage.py check && .venv/bin/python manage.py collectstatic --noinput",
+    "check": ".venv/bin/python manage.py check",
+    "test": ".venv/bin/python manage.py test",
+    "db:migrate": ".venv/bin/python manage.py migrate",
+    "db:makemigrations": ".venv/bin/python manage.py makemigrations risk"
+  }
+}
