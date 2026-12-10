@@ -51,7 +51,7 @@ def call_llm(messages: list, max_tokens: int = 650) -> str:
     """Send messages to the AI model and return its text. Raises LLMUnavailable if it cannot be reached."""
     api_url = os.getenv("LLM_API_URL") or os.getenv("BUILT_IN_FORGE_API_URL")
     api_key = os.getenv("LLM_API_KEY") or os.getenv("BUILT_IN_FORGE_API_KEY")
-    model = os.getenv("LLM_MODEL") or "llama-3.3-70b-versatile"
+    model = os.getenv("LLM_MODEL") or "openai/gpt-oss-120b"
     if not api_url or not api_key:
         raise LLMUnavailable("no AI key")
     base_url = api_url.rstrip("/")

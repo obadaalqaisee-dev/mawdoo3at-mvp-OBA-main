@@ -11,7 +11,7 @@ It describes the code in this repository as it is now.
 | Data source | 1,000 past German loans with their results. The agent compares each customer with the 50 most similar loans. | `data/processed/past_loans.csv`, `risk/data_source.py` |
 | AI agent | Reads the case, checks it, plans the next steps, runs its tools and writes a summary. It never approves or rejects. | `risk/workflow.py`, `risk/agent.py` |
 | Agent tools | Ask for documents, send to a senior reviewer, try a smaller loan or a shorter duration, prepare the approval checklist. | `risk/workflow.py` (`TOOLS`) |
-| AI model | `llama-3.3-70b-versatile` (set by `LLM_MODEL`) through Groq's free OpenAI-compatible API. It chooses tools and writes the summary. Every answer is checked. | `risk/agent.py` (`call_llm`) |
+| AI model | `openai/gpt-oss-120b` (set by `LLM_MODEL`) through Groq's free OpenAI-compatible API. It chooses tools and writes the summary. Every answer is checked. | `risk/agent.py` (`call_llm`) |
 | API | Evaluate, run the agent, mark a task done, record a decision, recent assessments, health. | `risk/urls.py` |
 | Error handling | Ready summary and rules plan when the AI fails, checks on AI answers, limits on all numbers, the agent continues if the data file is missing, clear messages on the page. | `risk/agent.py`, `risk/workflow.py`, `risk/views.py`, `risk/static/risk/js/app.js` |
 | Records | Assessments, agent runs (steps, summary, similar loans), agent tasks and decision events are saved. | `risk/models.py` |
