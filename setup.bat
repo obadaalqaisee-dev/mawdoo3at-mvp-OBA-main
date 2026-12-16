@@ -13,9 +13,24 @@ if not defined PY goto :nopython
 %PY% -c "import sys; sys.exit(0 if sys.version_info >= (3, 10) else 1)"
 if errorlevel 1 goto :nopython
 
+if exist ".venv\Scripts\python.exe" (
+  ".venv\Scripts\python.exe" -m pip --version >nul 2>nul
+  if errorlevel 1 (
+    echo The virtual environment in .venv is broken. Creating it again ...
+    rmdir /s /q ".venv"
+  )
+)
+
 if not exist ".venv\Scripts\python.exe" (
   echo Creating the virtual environment in .venv ...
   %PY% -m venv .venv
+  if errorlevel 1 goto :error
+)
+
+".venv\Scripts\python.exe" -m pip --version >nul 2>nul
+if errorlevel 1 (
+  echo Repairing pip ...
+  ".venv\Scripts\python.exe" -m ensurepip --upgrade
   if errorlevel 1 goto :error
 )
 
@@ -43,5 +58,7 @@ exit /b 1
 :error
 echo.
 echo Setup failed. Read the message above, fix it, and double-click setup.bat again.
+echo Tip: if the folder is inside OneDrive, move it to a normal folder such as C:\mawdoo3at,
+echo delete the .venv folder, and run setup.bat again.
 pause
 exit /b 1
