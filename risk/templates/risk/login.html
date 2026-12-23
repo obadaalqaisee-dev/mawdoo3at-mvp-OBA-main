@@ -1,0 +1,15 @@
+{% extends "risk/base.html" %}{% load texts %}
+{% block body %}
+<main class="login">
+  <div class="brand"><div class="brand-mark">M</div><div><strong>mawdoo3at</strong><small>{% t "credit intelligence" %}</small></div></div>
+  <form method="post" class="card">{% csrf_token %}
+    <input type="hidden" name="next" value="{{ next }}">
+    <h1>{% t "Log in" %}</h1>
+    {% if form.errors %}<p class="error" role="alert">{% t "Wrong username or password." %}</p>{% endif %}
+    <label>{% t "Username" %}<input name="username" autocomplete="username" required autofocus></label>
+    <label>{% t "Password" %}<input name="password" type="password" autocomplete="current-password" required></label>
+    <button class="primary">{% t "Log in" %}</button>
+  </form>
+  {% include "risk/language.html" %}
+</main>
+{% endblock %}

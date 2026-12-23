@@ -1,77 +1,78 @@
+"""The risk score. The points are learned from past loans by scripts/train_score.py (risk/weights.json)."""
 from __future__ import annotations
 
-from dataclasses import dataclass, asdict
+import json
+import math
+from pathlib import Path
 from typing import Any
 
-MODEL_VERSION = "baseline-uci-german-credit-v0.1"
+MODEL_VERSION = "scorecard-south-german-v1.0"
+
+# The 6 facts used by the score and their groups. Age is never used.
+FEATURES = {
+    "checking_status": ["overdrawn", "under_200", "above_200", "no_account"],
+    "credit_history": ["critical", "delay", "none", "existing_paid", "all_paid"],
+    "savings": ["under_100", "100_500", "500_1000", "above_1000", "unknown"],
+    "duration_months": ["short", "medium", "long"],
+    "credit_amount": ["normal", "large"],
+    "employment_years": ["under_1", "1_to_4", "over_4"],
+}
+# label, text when the points raise the risk, text when they lower it
+EXPLAIN = {
+    "checking_status": ("Checking account", "Customers with this account status missed payments more often.", "Customers with this account status repaid more often."),
+    "credit_history": ("Credit history", "This repayment history is linked to more missed payments.", "This repayment history is linked to fewer missed payments."),
+    "savings": ("Savings", "Savings are low or unknown.", "Savings can cover a difficult period."),
+    "duration_months": ("Loan duration", "A longer loan has more time for problems.", "A short loan has less time for problems."),
+    "credit_amount": ("Requested amount", "The amount is large.", "The amount is not large."),
+    "employment_years": ("Employment", "The customer started this job a short time ago.", "The customer has a stable job."),
+}
+ACTIONS = {
+    "approve": "Do the standard checks, then record your decision.",
+    "review": "Check the income and the current loans before you decide.",
+    "decline": "Ask a senior reviewer to check this case before you decide.",
+}
 
 
-@dataclass
-class Contribution:
-    key: str
-    label: str
-    value: int
-    direction: str
-    explanation: str
+def group_of(feature: str, value: Any) -> str:
+    """Put a value in its group, for example 24 months -> medium."""
+    if feature == "duration_months":
+        return "short" if value < 18 else "medium" if value <= 36 else "long"
+    if feature == "credit_amount":
+        return "normal" if value <= 8000 else "large"
+    if feature == "employment_years":
+        return "under_1" if value < 1 else "1_to_4" if value < 4 else "over_4"
+    return value
 
 
-@dataclass
-class AssessmentResult:
-    risk_score: int
-    probability_of_default: float
-    risk_band: str
-    decision: str
-    confidence: int
-    model_version: str
-    contributions: list[dict[str, Any]]
-    recommended_actions: list[str]
-    disclaimer: str
-
-    def as_dict(self) -> dict[str, Any]:
-        return asdict(self)
+def band_for(probability: float) -> str:
+    return "low" if probability <= 0.20 else "medium" if probability <= 0.45 else "high"
 
 
-def _clamp(value: float, low: float, high: float) -> float:
-    return min(max(value, low), high)
+def load_weights() -> dict:
+    return json.loads(Path(__file__).with_name("weights.json").read_text(encoding="utf-8"))
 
 
-def _add(items: list[Contribution], key: str, label: str, value: int, explanation: str) -> None:
-    items.append(Contribution(key, label, value, "risk" if value >= 0 else "protective", explanation))
-
-
-def score_application(data: dict[str, Any]) -> AssessmentResult:
-    contributions: list[Contribution] = []
-    checking = {"overdrawn": 14, "under_200": 8, "above_200": -7, "no_account": 11}[data["checking_status"]]
-    _add(contributions, "checking_status", "Checking account position", checking, "Limited or negative liquidity increases repayment pressure." if checking > 0 else "A healthier checking position is a protective signal.")
-    history = {"critical": 17, "delay": 10, "existing_paid": 2, "all_paid": -9, "none": 5}[data["credit_history"]]
-    _add(contributions, "credit_history", "Credit repayment history", history, "Past payment stress is one of the strongest observed risk drivers." if history > 0 else "Consistent repayment history reduces observed default risk.")
-    duration = 12 if data["duration_months"] > 48 else 7 if data["duration_months"] > 36 else -3 if data["duration_months"] < 18 else 2
-    _add(contributions, "duration_months", "Loan duration", duration, "Longer exposure increases the time window for repayment stress." if duration > 0 else "A shorter term reduces exposure duration.")
-    amount = 12 if data["credit_amount"] > 8000 else 6 if data["credit_amount"] > 5000 else -4 if data["credit_amount"] < 2000 else 2
-    _add(contributions, "credit_amount", "Requested amount", amount, "The requested amount is high relative to the baseline training profile." if amount > 0 else "A smaller request lowers modeled exposure.")
-    savings = {"under_100": 12, "unknown": 9, "100_500": 5, "500_1000": 0, "above_1000": -7}[data["savings"]]
-    _add(contributions, "savings", "Savings buffer", savings, "A limited cash buffer may reduce resilience to income shocks." if savings > 0 else "A stronger savings buffer supports repayment resilience.")
-    employment = 10 if data["employment_years"] < 1 else 5 if data["employment_years"] < 4 else -5 if data["employment_years"] >= 7 else 0
-    _add(contributions, "employment_years", "Employment stability", employment, "Short employment tenure creates income-stability uncertainty." if employment > 0 else "Longer employment tenure is a protective stability signal.")
-    installment = 10 if data["installment_rate"] >= 4 else 5 if data["installment_rate"] == 3 else -2
-    _add(contributions, "installment_rate", "Installment burden", installment, "A higher installment share can leave less disposable income for shocks." if installment > 0 else "A lower installment share leaves more repayment headroom.")
-    age = 6 if data["age_years"] < 25 else -3 if data["age_years"] > 50 else 0
-    _add(contributions, "age_years", "Age profile", age, "The baseline has less historical support for this age band." if age > 0 else "The age band is closer to the baseline population profile.")
-    credits = 7 if data["existing_credits"] > 3 else -3 if data["existing_credits"] == 0 else 0
-    _add(contributions, "existing_credits", "Existing bank credits", credits, "Multiple active credits may indicate higher aggregate obligation." if credits > 0 else "Few existing credits reduce modeled obligation stacking.")
-    housing = 4 if data["housing"] == "rent" else -4 if data["housing"] == "own" else 1
-    _add(contributions, "housing", "Housing profile", housing, "The housing profile provides less stability signal in this baseline." if housing > 0 else "The housing profile is a modest protective signal in this baseline.")
-
-    score = round(_clamp(28 + sum(item.value for item in contributions), 5, 95))
-    probability = round(_clamp(0.04 + score * 0.0082, 0.04, 0.86), 3)
-    band = "low" if score <= 32 else "medium" if score <= 58 else "high"
-    decision = "approve" if band == "low" else "review" if band == "medium" else "decline"
-    distance = min(abs(score - 32.5), abs(score - 58.5))  # distance from the low/medium and medium/high limits
-    confidence = round(_clamp(58 + distance, 58, 88))
-    actions = {
-        "approve": ["Proceed with standard affordability checks.", "Record the final human decision and supporting evidence."],
-        "review": ["Request income verification and current obligations.", "Consider a lower amount or shorter term before approval.", "Route to a senior reviewer for a documented decision."],
-        "decline": ["Do not auto-approve this application.", "Offer a manual review path with additional evidence.", "Consider a lower exposure, guarantor, or secured structure if policy allows."],
-    }[decision]
-    ordered = sorted((asdict(item) for item in contributions), key=lambda item: abs(item["value"]), reverse=True)
-    return AssessmentResult(score, probability, band, decision, confidence, MODEL_VERSION, ordered, actions, "Decision support only. This baseline is not a regulated credit decision and requires local validation, calibration, fairness testing, human oversight, and legal review before production use.")
+def score_application(data: dict[str, Any]) -> dict[str, Any]:
+    """Score from 5 to 95: the estimated number of customers out of 100 who do not repay."""
+    weights = load_weights()
+    contributions = []
+    for feature in FEATURES:
+        points = weights["points"][feature][group_of(feature, data[feature])]
+        label, risk_text, safe_text = EXPLAIN[feature]
+        direction = "risk" if points > 0 else "protective" if points < 0 else "neutral"
+        text = risk_text if points > 0 else safe_text if points < 0 else "No clear effect."
+        contributions.append({"key": feature, "label": label, "value": points, "direction": direction, "explanation": text})
+    total = weights["base"] + sum(item["value"] for item in contributions)
+    probability = min(max(1 / (1 + math.exp(-total / 10)), 0.05), 0.95)
+    score = round(probability * 100)
+    band = band_for(score / 100)
+    decision = {"low": "approve", "medium": "review", "high": "decline"}[band]
+    return {
+        "risk_score": score,
+        "probability_of_default": round(probability, 3),
+        "risk_band": band,
+        "decision": decision,  # a recommendation only; the officer decides
+        "model_version": MODEL_VERSION,
+        "contributions": sorted(contributions, key=lambda item: abs(item["value"]), reverse=True),
+        "recommended_action": ACTIONS[decision],
+    }

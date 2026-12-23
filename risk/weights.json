@@ -1,0 +1,59 @@
+{
+  "base": -10.7,
+  "points": {
+    "checking_status": {
+      "overdrawn": 4,
+      "under_200": -1,
+      "above_200": -8,
+      "no_account": 8
+    },
+    "credit_history": {
+      "critical": 8,
+      "delay": 7,
+      "none": 1,
+      "existing_paid": 1,
+      "all_paid": -4
+    },
+    "savings": {
+      "under_100": 1,
+      "100_500": -3,
+      "500_1000": -5,
+      "above_1000": -5,
+      "unknown": 2
+    },
+    "duration_months": {
+      "short": -4,
+      "medium": 2,
+      "long": 6
+    },
+    "credit_amount": {
+      "normal": -1,
+      "large": 7
+    },
+    "employment_years": {
+      "under_1": 3,
+      "1_to_4": 1,
+      "over_4": -2
+    }
+  },
+  "validation": {
+    "auc": 0.772,
+    "bands": {
+      "low": {
+        "loans": 388,
+        "expected": 0.111,
+        "actual": 0.106
+      },
+      "medium": {
+        "loans": 361,
+        "expected": 0.322,
+        "actual": 0.305
+      },
+      "high": {
+        "loans": 251,
+        "expected": 0.586,
+        "actual": 0.594
+      }
+    }
+  }
+}

@@ -1,40 +1,11 @@
 flowchart TB
-  subgraph Experience[Experience layer]
-    UI[Django templates + progressive JavaScript]
-    Forms[Application intake form]
-    Review[Decision review workspace]
-  end
-  subgraph Application[Application layer]
-    API[Django JSON endpoints]
-    Agent[Credit Agent orchestration]
-    Policy[Decision policy and guardrails]
-  end
-  subgraph Intelligence[Intelligence layer]
-    Model[Transparent risk model baseline]
-    LLM[LLM explanation service]
-    Eval[Offline training and evaluation]
-  end
-  subgraph Data[Data layer]
-    DB[(SQLite / MySQL via Django ORM)]
-    Audit[(Decision event log)]
-    UCI[UCI research dataset]
-  end
-  subgraph Tools[External tools]
-    Registry[Model registry - future]
-    Bureau[Credit bureau / KYC APIs - future]
-    Notify[Notifications - future]
-  end
-  UI --> Forms
-  Forms --> API
-  API --> Policy
-  Policy --> Model
-  API --> Agent
-  Agent --> LLM
-  Agent --> Policy
-  API --> DB
-  API --> Audit
-  Eval --> UCI
-  Eval --> Registry
-  Agent -. optional future retrieval .-> Bureau
-  Agent -. optional workflow .-> Notify
-  Review --> API
+  UI["Officer interface<br/>Arabic and English"] -->|JSON, login needed| API["Django API<br/>risk/views.py"]
+  API --> Engine["Risk score<br/>risk/engine.py + weights.json"]
+  API --> Agent["AI agent<br/>risk/workflow.py"]
+  API --> DB[("Database<br/>SQLite or MySQL")]
+  Agent --> LLM["Language model<br/>openai/gpt-oss-120b on Groq<br/>rules when it fails"]
+  Agent --> Loans["1,000 past loans<br/>compares with the 50 closest"]
+  Agent --> Tools["Four tools<br/>documents, senior review,<br/>safer terms, checklist"]
+  Tools --> DB
+  Train["scripts/train_score.py<br/>run once, offline"] --> Engine
+  Loans -.-> Train

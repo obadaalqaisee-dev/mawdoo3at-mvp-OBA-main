@@ -4,6 +4,7 @@ from django.db import models
 class Assessment(models.Model):
     RISK_BANDS = [("low", "Low"), ("medium", "Medium"), ("high", "High")]
     DECISIONS = [("approve", "Approve"), ("review", "Review"), ("decline", "Decline")]
+    OFFICER_DECISIONS = [("approved", "Approved"), ("declined", "Declined")]
 
     customer_name = models.CharField(max_length=120)
     customer_reference = models.CharField(max_length=80)
@@ -13,6 +14,8 @@ class Assessment(models.Model):
     risk_band = models.CharField(max_length=12, choices=RISK_BANDS)
     decision = models.CharField(max_length=12, choices=DECISIONS)
     model_version = models.CharField(max_length=80)
+    result = models.JSONField(default=dict)  # the full score output, as the officer saw it
+    officer_decision = models.CharField(max_length=12, choices=OFFICER_DECISIONS, blank=True, default="")
     created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:
@@ -52,6 +55,7 @@ class AgentTask(models.Model):
     tool = models.CharField(max_length=40)
     detail = models.TextField()
     reason = models.TextField(blank=True)
+    message = models.JSONField(default=dict)  # the same texts in a form that can be shown in Arabic or English
     status = models.CharField(max_length=10, choices=STATUSES, default="open")
     created_at = models.DateTimeField(auto_now_add=True)
     done_at = models.DateTimeField(null=True, blank=True)

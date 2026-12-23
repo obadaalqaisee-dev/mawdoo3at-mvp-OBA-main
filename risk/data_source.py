@@ -21,9 +21,9 @@ def load_past_loans(path: str = str(DATA_FILE)) -> tuple[dict, ...]:
         with open(path, newline="", encoding="utf-8") as handle:
             rows = list(csv.DictReader(handle))
     except OSError as error:
-        raise DataSourceError(f"past loans file not available ({error.__class__.__name__})") from error
+        raise DataSourceError("The past loans file is not available.") from error
     if not rows:
-        raise DataSourceError("past loans file is empty")
+        raise DataSourceError("The past loans file is empty.")
     loans = []
     for row in rows:
         loan = {key: row[key] for key in CATEGORIES}

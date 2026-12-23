@@ -42,7 +42,7 @@ The Agent may decide how to structure its explanation, which questions are most 
 
 ### Automatic operations
 
-The MVP automatically validates fields, runs the deterministic scorer, maps the score to a workflow band, stores the assessment when the database is available, and appends a creation event. The AI brief is explicitly invoked by the reviewer so the LLM is not an invisible part of the decision path.
+After the officer submits an application, the app checks the fields, calculates the score, saves the assessment and runs the agent. The agent creates tasks and writes a summary. The screen always shows whether the AI model or the rules wrote the text.
 
 ### Why it is not a traditional chatbot
 
@@ -54,13 +54,14 @@ The MVP is complete when a user can:
 
 - Open the dashboard and understand the product value within one screen.
 - Start a new assessment and enter the applicant profile.
-- Receive a risk score, probability-of-default estimate, risk band, confidence, and recommended workflow.
+- Receive a risk score (estimated customers out of 100 who do not repay) and a risk level.
 - Inspect ordered positive and negative feature contributions.
-- Ask for an AI analyst brief and see whether the response came from the LLM or deterministic fallback.
+- Read the agent's tasks and summary and see whether the response came from the LLM or deterministic fallback.
 - Record approve, review, or decline as a human event.
-- Navigate to a portfolio log and governance page.
+- Open a saved assessment again and read the page about the model.
+- Use the app in Arabic and English.
 - Read the model, data, architecture, and limitations documentation.
 
 ## 4. First implementation path beyond the demo
 
-The first commercial pilot should begin with one lender, one product line, and one clearly defined outcome label. Import historical applications and realized repayment outcomes through a governed data contract. Train an offline candidate model, validate it by time, calibrate it, compare it with the lender’s existing policy, and put it through a documented approval gate. Only then should the online scoring path replace the baseline. The Agent should initially remain read-only and explanation-only.
+The first commercial pilot should begin with one lender, one product line, and one clearly defined outcome label. Import historical applications and realized repayment outcomes through a governed data contract. Train an offline candidate model, validate it by time, calibrate it, compare it with the lender’s existing policy, and put it through a documented approval gate. Only then should the online scoring path replace the baseline. The Agent should never make the final decision.

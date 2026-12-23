@@ -1,228 +1,284 @@
+import io
 import json
+import os
+import re
+from pathlib import Path
+from unittest import mock
+
+from django.contrib.auth.models import User
 from django.test import TestCase
 from django.urls import reverse
+from django.utils.translation import override
 
+from . import agent, texts, workflow
+from .data_source import DataSourceError, similar_loans
+from .engine import EXPLAIN, FEATURES, load_weights, score_application
+from .models import Assessment, DecisionEvent
 
-APPLICATION = {
+LOW = {
     "customer_name": "Test Applicant", "customer_reference": "TEST-001", "checking_status": "above_200",
-    "duration_months": 24, "credit_history": "all_paid", "purpose": "business", "credit_amount": 2500,
-    "savings": "above_1000", "employment_years": 8, "installment_rate": 2, "age_years": 42,
-    "existing_credits": 0, "housing": "own",
+    "duration_months": 12, "credit_history": "all_paid", "purpose": "business", "credit_amount": 2500,
+    "savings": "above_1000", "employment_years": 8, "installment_rate": 2, "existing_credits": 0, "housing": "own",
 }
+MEDIUM = {**LOW, "checking_status": "under_200", "credit_history": "existing_paid", "savings": "100_500",
+          "credit_amount": 6800, "duration_months": 40, "employment_years": 3, "installment_rate": 3, "existing_credits": 1}
+HIGH = {**LOW, "checking_status": "overdrawn", "credit_history": "critical", "savings": "under_100",
+        "credit_amount": 9000, "duration_months": 60, "employment_years": 0.5, "installment_rate": 4}
+AI_ON = {"LLM_API_URL": "http://llm.test/v1", "LLM_API_KEY": "test"}
+GOOD_BRIEF = {"summary": "Low risk.", "key_questions": ["What is the income?"], "suggested_next_step": "Check the income."}
 
 
-class RiskApiTests(TestCase):
-    def test_health_endpoint(self):
-        response = self.client.get(reverse("health"))
-        self.assertEqual(response.status_code, 200)
-        self.assertEqual(response.json()["status"], "ok")
-
-    def test_evaluate_persists_assessment_and_event(self):
-        response = self.client.post(reverse("evaluate"), data=json.dumps(APPLICATION), content_type="application/json")
-        self.assertEqual(response.status_code, 200)
-        body = response.json()
-        self.assertIn("result", body)
-        self.assertIn(body["result"]["risk_band"], {"low", "medium", "high"})
-        self.assertEqual(body["result"]["model_version"], "baseline-uci-german-credit-v0.1")
-
-    def test_agent_brief_has_fallback_contract(self):
-        response = self.client.post(reverse("agent-brief"), data=json.dumps(APPLICATION), content_type="application/json")
-        self.assertEqual(response.status_code, 200)
-        brief = response.json()["brief"]
-        self.assertIn("summary", brief)
-        self.assertIn("suggested_next_step", brief)
-        self.assertIn(brief["generated_by"], {"rules", "llm"})
-
-    def test_invalid_choice_returns_bad_request(self):
-        payload = {**APPLICATION, "housing": "invalid"}
-        response = self.client.post(reverse("evaluate"), data=json.dumps(payload), content_type="application/json")
-        self.assertEqual(response.status_code, 400)
-
-
-class ChallengeTests(TestCase):
-    """One test for each challenge in the report (3 to 7)."""
-
-    GOOD = {"summary": "Low risk.", "key_questions": ["Confirm income?"], "suggested_next_step": "Verify income.", "governance_note": "The officer decides."}
-
+class BaseTest(TestCase):
     def setUp(self):
-        from .engine import score_application
-        self.result = score_application(APPLICATION).as_dict()
+        # no test may call the live AI model
+        patch = mock.patch.dict(os.environ, {"LLM_API_URL": "", "LLM_API_KEY": ""})
+        patch.start()
+        self.addCleanup(patch.stop)
+        self.client.force_login(User.objects.create_user("officer1"))
 
-    def brief_for_reply(self, reply):
-        """Run the agent with a fake AI reply; return (brief, text sent to the AI)."""
-        import io
-        import os
-        from unittest import mock
-        from . import agent
-        body = io.BytesIO(json.dumps({"choices": [{"message": {"content": reply}}]}).encode())
-        env = {"BUILT_IN_FORGE_API_URL": "http://llm.test", "BUILT_IN_FORGE_API_KEY": "test"}
-        with mock.patch.dict(os.environ, env), mock.patch.object(agent.urllib.request, "urlopen", return_value=body) as call:
-            brief = agent.create_brief(APPLICATION, self.result)
-        return brief, call.call_args.args[0].data.decode()
+    def post(self, name, payload=None, *args, **headers):
+        return self.client.post(reverse(name, args=args), data=json.dumps(payload or {}), content_type="application/json", **headers)
 
-    def test_challenge_3_reply_with_extra_words_is_read(self):
-        brief, _ = self.brief_for_reply("Sure!\n" + json.dumps(self.GOOD) + "\nThanks")
-        self.assertEqual(brief["generated_by"], "llm")
-
-    def test_challenge_3_wrong_format_gives_ready_summary(self):
-        for change in ({"key_questions": "text"}, {"summary": None}):
-            with self.subTest(change=change):
-                brief, _ = self.brief_for_reply(json.dumps({**self.GOOD, **change}))
-                self.assertEqual(brief["generated_by"], "rules")
-
-    def test_challenge_4_reply_that_decides_or_changes_score_is_refused(self):
-        for change in ({"summary": "The loan is approved."}, {"suggested_next_step": "Approve the loan now."}, {"summary": "The score is 99."}):
-            with self.subTest(change=change):
-                brief, _ = self.brief_for_reply(json.dumps({**self.GOOD, **change}))
-                self.assertEqual(brief["generated_by"], "rules")
-
-    def test_challenge_5_ai_failure_gives_ready_summary(self):
-        import os
-        from unittest import mock
-        from . import agent
-        env = {"BUILT_IN_FORGE_API_URL": "http://llm.test", "BUILT_IN_FORGE_API_KEY": "test"}
-        with mock.patch.dict(os.environ, env), mock.patch.object(agent.urllib.request, "urlopen", side_effect=TimeoutError):
-            self.assertEqual(agent.create_brief(APPLICATION, self.result)["generated_by"], "rules")
-
-    def test_challenge_6_name_reference_and_age_are_not_sent(self):
-        _, sent = self.brief_for_reply(json.dumps(self.GOOD))
-        for private in (APPLICATION["customer_name"], APPLICATION["customer_reference"], "age_years"):
-            with self.subTest(private=private):
-                self.assertNotIn(private, sent)
-
-    def test_challenge_7_impossible_values_are_rejected(self):
-        cases = [("credit_amount", -5000), ("credit_amount", 0), ("duration_months", -12), ("employment_years", -3),
-                 ("employment_years", "nan"), ("existing_credits", -2), ("customer_name", "x" * 500)]
-        for field, value in cases:
-            with self.subTest(field=field, value=str(value)[:12]):
-                response = self.client.post(reverse("evaluate"), data=json.dumps({**APPLICATION, field: value}), content_type="application/json")
-                self.assertEqual(response.status_code, 400)
-
-
-class ReviewTests(TestCase):
-    """Problems found in the full review of the project."""
-
-    def post(self, name, payload, *args):
-        return self.client.post(reverse(name, args=args), data=json.dumps(payload), content_type="application/json")
-
-    def test_decimal_in_whole_number_field_has_clear_message(self):
-        response = self.post("evaluate", {**APPLICATION, "duration_months": "36.5"})
-        self.assertEqual(response.status_code, 400)
-        self.assertEqual(response.json()["error"], "duration_months must be a whole number")
-
-    def test_decision_event_needs_known_type_and_message(self):
-        pk = self.post("evaluate", APPLICATION).json()["id"]
-        self.assertEqual(self.post("decision-event", {"event_type": "anything", "message": "x"}, pk).status_code, 400)
-        self.assertEqual(self.post("decision-event", {"event_type": "human_review_requested", "message": " "}, pk).status_code, 400)
-        self.assertEqual(self.post("decision-event", {"event_type": "human_review_requested", "message": "Check income"}, pk).status_code, 200)
-        self.assertEqual(self.post("decision-event", {"event_type": "human_review_requested", "message": "x"}, 999999).status_code, 404)
-
-    def test_confidence_is_higher_for_clear_cases(self):
-        from .engine import score_application
-        clear = score_application({**APPLICATION, "credit_history": "all_paid", "savings": "above_1000", "credit_amount": 1500, "duration_months": 12})
-        unclear = score_application({**APPLICATION, "credit_history": "existing_paid", "savings": "500_1000", "credit_amount": 6800,
-                                     "duration_months": 36, "employment_years": 6, "installment_rate": 3, "existing_credits": 1, "age_years": 34})
-        self.assertGreater(clear.confidence, unclear.confidence)
-
-    def test_health_has_timezone_aware_time(self):
-        self.assertTrue(self.client.get(reverse("health")).json()["timestamp"].endswith("+00:00"))
-
-
-class AgentWorkflowTests(TestCase):
-    """The AI agent: it checks, plans and creates tasks, but never approves or rejects."""
-
-    RISKY = {**APPLICATION, "checking_status": "overdrawn", "credit_history": "critical", "savings": "under_100",
-             "credit_amount": 9000, "duration_months": 60, "employment_years": 0.5, "installment_rate": 4}
-    MEDIUM = {**APPLICATION, "checking_status": "under_200", "credit_history": "existing_paid", "savings": "100_500",
-              "credit_amount": 6800, "duration_months": 40, "employment_years": 3, "installment_rate": 3, "existing_credits": 1}
+    def create(self, application):
+        response = self.post("evaluate", application)
+        self.assertEqual(response.status_code, 200)
+        return response.json()["id"]
 
     def run_for(self, application):
-        pk = self.client.post(reverse("evaluate"), data=json.dumps(application), content_type="application/json").json()["id"]
-        response = self.client.post(reverse("agent-run", args=[pk]))
-        self.assertEqual(response.status_code, 200)
-        return pk, response.json()
+        pk = self.create(application)
+        return pk, self.post("agent-run", None, pk).json()
+
+    def ai_reply(self, reply):
+        body = json.dumps({"choices": [{"message": {"content": reply}}]}).encode()
+        return mock.patch.object(agent.urllib.request, "urlopen", side_effect=lambda *a, **k: io.BytesIO(body))
+
+
+class LoginTests(BaseTest):
+    def test_everything_needs_a_login_except_health(self):
+        self.client.logout()
+        self.assertEqual(self.client.get(reverse("health")).status_code, 200)
+        self.assertRedirects(self.client.get(reverse("dashboard")), "/login?next=/")
+        self.assertEqual(self.client.get(reverse("recent-assessments")).status_code, 401)
+        self.assertEqual(self.post("evaluate", LOW).status_code, 401)
+        self.assertEqual(Assessment.objects.count(), 0)
+
+    def test_login_with_password(self):
+        self.client.logout()
+        User.objects.create_user("sara", password="a-long-password")
+        self.assertContains(self.client.post(reverse("login"), {"username": "sara", "password": "wrong"}), "Wrong username or password.")
+        self.assertRedirects(self.client.post(reverse("login"), {"username": "sara", "password": "a-long-password"}), "/")
+
+
+class ScoreTests(BaseTest):
+    def test_three_risk_levels(self):
+        self.assertEqual([score_application(a)["risk_band"] for a in (LOW, MEDIUM, HIGH)], ["low", "medium", "high"])
+
+    def test_age_is_not_used(self):
+        self.assertNotIn("age_years", FEATURES)
+        self.assertEqual(score_application({**MEDIUM, "age_years": 19}), score_application({**MEDIUM, "age_years": 60}))
+
+    def test_every_group_has_points(self):
+        points = load_weights()["points"]
+        self.assertEqual({f: set(g) for f, g in points.items()}, {f: set(g) for f, g in FEATURES.items()})
+        self.assertEqual(set(EXPLAIN), set(FEATURES))
+
+    def test_expected_rates_match_real_rates(self):
+        for band in load_weights()["validation"]["bands"].values():
+            self.assertAlmostEqual(band["expected"], band["actual"], delta=0.05)
+
+    def test_similar_loans_come_from_the_data_file(self):
+        result = similar_loans(LOW)
+        self.assertEqual((result["compared_with"], result["all_loans"]), (50, 1000))
+
+
+class InputTests(BaseTest):
+    def test_wrong_values_are_rejected(self):
+        cases = [("credit_amount", -5000), ("credit_amount", float("inf")), ("credit_amount", float("nan")), ("credit_amount", 10 ** 400),
+                 ("duration_months", 36.9), ("duration_months", "36.5"), ("employment_years", "nan"), ("existing_credits", True),
+                 ("installment_rate", 5), ("customer_name", None), ("customer_name", {"a": 1}), ("customer_name", "  "),
+                 ("customer_name", "x" * 500), ("housing", "castle"), ("housing", ["own"])]
+        for field, value in cases:
+            with self.subTest(field=field, value=str(value)[:12]):
+                self.assertEqual(self.post("evaluate", {**LOW, field: value}).status_code, 400)
+        for body in ("[]", "null", "not json", b"\xff"):
+            with self.subTest(body=body):
+                self.assertEqual(self.client.post(reverse("evaluate"), data=body, content_type="application/json").status_code, 400)
+        self.assertEqual(Assessment.objects.count(), 0)
+
+    def test_error_message_is_clear_in_both_languages(self):
+        bad = {**LOW, "duration_months": "36.5"}
+        self.assertEqual(self.post("evaluate", bad).json()["error"], "Duration in months must be a whole number.")
+        self.assertIn("المدة بالأشهر", self.post("evaluate", bad, HTTP_ACCEPT_LANGUAGE="ar").json()["error"])
+
+
+class DecisionTests(BaseTest):
+    def test_final_decision_is_saved_once_with_the_officer_name(self):
+        pk = self.create(MEDIUM)
+        self.assertEqual(self.post("decision-event", {"event_type": "human_review_requested"}, pk).status_code, 200)
+        body = self.post("decision-event", {"event_type": "human_decision_recorded"}, pk).json()
+        self.assertEqual((body["officer_decision"], body["log"][0]["actor"]), ("approved", "officer1"))
+        self.assertEqual(self.post("decision-event", {"event_type": "human_decline_recorded"}, pk).status_code, 409)
+        self.assertEqual(Assessment.objects.get(pk=pk).officer_decision, "approved")
+
+    def test_unknown_event_or_assessment(self):
+        pk = self.create(LOW)
+        for event in ("anything", ["x"], None):
+            self.assertEqual(self.post("decision-event", {"event_type": event}, pk).status_code, 400)
+        self.assertEqual(self.post("decision-event", {"event_type": "human_review_requested"}, 999999).status_code, 404)
+
+    def test_saved_assessment_can_be_opened_again(self):
+        pk, run = self.run_for(HIGH)
+        body = self.client.get(reverse("assessment-detail", args=[pk])).json()
+        self.assertEqual(body["run"]["tasks"], run["tasks"])
+        self.assertEqual(len(body["contributions"]), 6)
+        self.assertEqual(body["application"], HIGH)
+        self.assertEqual(self.client.get(reverse("assessment-detail", args=[999999])).status_code, 404)
+
+    def test_assessment_from_an_older_version_still_opens(self):
+        old = Assessment.objects.create(customer_name="Old", customer_reference="1", application={**HIGH, "age_years": 30}, risk_score=80,
+                                        probability_of_default=0.7, risk_band="high", decision="decline", model_version="old")
+        self.assertEqual(self.client.get(reverse("assessment-detail", args=[old.pk])).json()["contributions"], [])
+        self.assertEqual(self.post("agent-run", None, old.pk).status_code, 200)
+
+    def test_overview_numbers_come_from_the_database(self):
+        self.create(LOW), self.create(HIGH)
+        stats = self.client.get(reverse("recent-assessments")).json()["stats"]
+        self.assertEqual((stats["total"], stats["low"], stats["medium"], stats["high"], stats["waiting"]), (2, 1, 0, 1, 2))
+
+
+class AgentTests(BaseTest):
+    """The AI agent checks, plans and creates tasks, but never approves or rejects."""
 
     def test_agent_uses_only_its_tools_and_never_decides(self):
-        from .models import DecisionEvent
-        from .workflow import TOOLS
-        for application in (APPLICATION, self.MEDIUM, self.RISKY):
+        for application in (LOW, MEDIUM, HIGH):
             pk, run = self.run_for(application)
             self.assertTrue(run["tasks"])
-            self.assertTrue({t["tool"] for t in run["tasks"]} <= set(TOOLS))
-            events = DecisionEvent.objects.filter(assessment_id=pk)
-            self.assertFalse(events.filter(event_type__in=["human_decision_recorded", "human_decline_recorded"]).exists())
-            self.assertTrue(events.filter(event_type="agent_task_created", actor="ai-agent").exists())
+            self.assertTrue({task["tool"] for task in run["tasks"]} <= set(workflow.TOOLS))
+            self.assertEqual(Assessment.objects.get(pk=pk).officer_decision, "")
+            self.assertTrue(DecisionEvent.objects.filter(assessment_id=pk, event_type="agent_task_created", actor="ai-agent").exists())
 
     def test_risky_case_gets_documents_and_senior_review(self):
-        _, run = self.run_for(self.RISKY)
-        tools = {t["tool"]: t["detail"] for t in run["tasks"]}
+        tools = {task["tool"]: task["detail"] for task in self.run_for(HIGH)[1]["tasks"]}
         self.assertIn("route_to_senior_review", tools)
         for document in ("employment letter", "income proof", "explanation of past payment problems"):
             self.assertIn(document, tools["request_documents"])
 
-    def test_clear_case_gets_approval_checklist_only(self):
-        clean = {**APPLICATION, "credit_history": "all_paid", "savings": "above_1000", "credit_amount": 1500, "duration_months": 12}
-        _, run = self.run_for(clean)
-        self.assertEqual([t["tool"] for t in run["tasks"]], ["prepare_approval_checklist"])
+    def test_clear_case_gets_checklist_only(self):
+        self.assertEqual([task["tool"] for task in self.run_for(LOW)[1]["tasks"]], ["prepare_approval_checklist"])
 
-    def test_medium_case_gets_safer_terms_that_lower_the_score(self):
-        _, run = self.run_for(self.MEDIUM)
-        safer = [t["detail"] for t in run["tasks"] if t["tool"] == "suggest_safer_terms"]
-        self.assertEqual(len(safer), 1)
-        self.assertIn("the score goes from", safer[0])
+    def test_safer_terms_lower_the_score(self):
+        tip = workflow.suggest_safer_terms(MEDIUM)["args"]
+        self.assertLess(tip["new"], tip["old"])
+        self.assertIsNone(workflow.suggest_safer_terms(LOW))
 
-    def test_running_twice_does_not_repeat_tasks(self):
-        pk, first = self.run_for(self.RISKY)
-        second = self.client.post(reverse("agent-run", args=[pk])).json()
-        self.assertEqual(len(first["tasks"]), len(second["tasks"]))
+    def test_running_again_does_not_repeat_tasks(self):
+        pk, first = self.run_for(HIGH)
+        for task in first["tasks"]:
+            self.assertEqual(self.post("agent-task-done", None, task["id"]).json()["status"], "done")
+        self.assertEqual(len(self.post("agent-run", None, pk).json()["tasks"]), len(first["tasks"]))
 
-    def test_missing_data_source_does_not_stop_the_agent(self):
-        from unittest import mock
-        from . import workflow
-        from .data_source import DataSourceError
-        with mock.patch.object(workflow, "similar_loans", side_effect=DataSourceError("past loans file not available")):
-            _, run = self.run_for(self.RISKY)
-        self.assertTrue(any(s.get("problem") and "Skipped" in s["detail"] for s in run["steps"]))
-        self.assertIn("route_to_senior_review", {t["tool"] for t in run["tasks"]})
+    def test_missing_data_file_or_failed_tool_does_not_stop_the_agent(self):
+        with mock.patch.object(workflow, "similar_loans", side_effect=DataSourceError("The past loans file is not available.")), \
+                mock.patch.object(workflow, "suggest_safer_terms", side_effect=RuntimeError):
+            _, run = self.run_for(HIGH)
+        self.assertEqual(sum(step["problem"] for step in run["steps"]), 2)
+        self.assertIn("route_to_senior_review", {task["tool"] for task in run["tasks"]})
 
-    def test_ai_plan_is_checked_and_safety_actions_are_kept(self):
-        from unittest import mock
-        from . import workflow
+    def test_unknown_assessment_or_task(self):
+        self.assertEqual(self.post("agent-run", None, 999999).status_code, 404)
+        self.assertEqual(self.post("agent-task-done", None, 999999).status_code, 404)
+
+    def test_ai_plan_is_checked_and_rules_are_kept(self):
         reply = json.dumps({"actions": [
-            {"tool": "approve_loan", "reason": "Looks fine."},
-            {"tool": "request_documents", "documents": ["income proof", "passport scan"], "reason": "The loan is approved."},
-            {"tool": "request_documents", "documents": ["list of current loans", "passport scan"], "reason": "Check other debts."},
-        ]})
-        with mock.patch.object(workflow, "call_llm", return_value=reply), mock.patch.object(workflow, "create_brief", wraps=workflow.create_brief):
-            _, run = self.run_for(self.RISKY)
+            {"tool": "approve_loan", "reason": "Looks fine."}, {"tool": ["x"], "reason": "Bad type."},
+            {"tool": "prepare_approval_checklist", "reason": "Everything is good."},
+            {"tool": "route_to_senior_review", "reason": "The loan should be approved."},
+            {"tool": "request_documents", "documents": ["list of current loans", "passport scan"], "reason": "Check other debts."}]})
+        with mock.patch.dict(os.environ, AI_ON), self.ai_reply(reply):
+            _, run = self.run_for(HIGH)
+        tools = {task["tool"]: task for task in run["tasks"]}
         self.assertEqual(run["planner"], "ai + rules")
-        tools = {t["tool"]: t["detail"] for t in run["tasks"]}
         self.assertNotIn("approve_loan", tools)
-        self.assertIn("list of current loans", tools["request_documents"])
-        self.assertNotIn("passport scan", tools["request_documents"])
-        self.assertIn("route_to_senior_review", tools)
+        self.assertNotIn("prepare_approval_checklist", tools)
+        self.assertNotIn("should be approved", tools["route_to_senior_review"]["reason"])
+        self.assertIn("list of current loans", tools["request_documents"]["detail"])
+        self.assertNotIn("passport scan", tools["request_documents"]["detail"])
 
     def test_ai_unreachable_uses_rules_and_does_not_wait_twice(self):
-        import os
-        from unittest import mock
-        from . import agent
-        env = {"BUILT_IN_FORGE_API_URL": "http://llm.test", "BUILT_IN_FORGE_API_KEY": "test"}
-        with mock.patch.dict(os.environ, env), mock.patch.object(agent.urllib.request, "urlopen", side_effect=TimeoutError) as call:
-            _, run = self.run_for(self.RISKY)
-        self.assertEqual(run["planner"], "rules")
-        self.assertEqual(run["brief"]["generated_by"], "rules")
-        self.assertEqual(call.call_count, 1)
+        with mock.patch.dict(os.environ, AI_ON), mock.patch.object(agent.urllib.request, "urlopen", side_effect=TimeoutError) as call:
+            _, run = self.run_for(HIGH)
+        self.assertEqual((run["planner"], run["brief"]["generated_by"], call.call_count), ("rules", "rules", 1))
 
-    def test_officer_marks_task_done(self):
-        pk, run = self.run_for(self.RISKY)
-        task_id = run["tasks"][0]["id"]
-        self.assertEqual(self.client.post(reverse("agent-task-done", args=[task_id])).json()["status"], "done")
-        self.assertEqual(self.client.post(reverse("agent-task-done", args=[999999])).status_code, 404)
-        self.assertEqual(self.client.post(reverse("agent-run", args=[999999])).status_code, 404)
 
-    def test_similar_loans_come_from_the_data_file(self):
-        from .data_source import similar_loans
-        result = similar_loans(APPLICATION)
-        self.assertEqual(result["compared_with"], 50)
-        self.assertEqual(result["all_loans"], 1000)
-        self.assertTrue(0 <= result["not_repaid_rate"] <= 1)
+class AiReplyTests(BaseTest):
+    def brief(self, reply):
+        with mock.patch.dict(os.environ, AI_ON), self.ai_reply(reply) as call:
+            brief = agent.create_brief(LOW, score_application(LOW))
+        return brief["generated_by"], call.call_args.args[0].data.decode()
+
+    def test_good_reply_is_used_even_with_extra_words(self):
+        self.assertEqual(self.brief("Sure!\n" + json.dumps(GOOD_BRIEF) + "\nThanks")[0], "llm")
+
+    def test_bad_replies_give_the_ready_summary(self):
+        for reply in ("", "no json", "[]", json.dumps({**GOOD_BRIEF, "key_questions": "text"}), json.dumps({**GOOD_BRIEF, "summary": None})):
+            with self.subTest(reply=reply):
+                self.assertEqual(self.brief(reply)[0], "rules")
+
+    def test_name_and_reference_are_not_sent(self):
+        sent = self.brief(json.dumps(GOOD_BRIEF))[1]
+        self.assertNotIn(LOW["customer_name"], sent)
+        self.assertNotIn(LOW["customer_reference"], sent)
+
+    def test_text_that_decides_is_refused(self):
+        for text in ("The loan is approved.", "This loan should be approved.", "We recommend approving this loan.", "Application approved.",
+                     "Approve the loan now.", "Do not approve this loan.", "Reject it.", "يجب الموافقة على القرض.", "تمت الموافقة على الطلب.",
+                     "نوصي برفض الطلب.", "القرض مرفوض.", "تَمَّتِ المُوافَقة."):
+            with self.subTest(text=text):
+                self.assertTrue(agent.makes_decision(text))
+
+    def test_normal_text_is_accepted(self):
+        for text in ("The agent does not approve the loan.", "The officer decides whether to approve.", "Verify the income before you approve the loan.",
+                     "Ask for a bank statement.", "الموظف هو من يقرر الموافقة.", "تحقق من الدخل قبل الموافقة.", "اطلب كشف حساب."):
+            with self.subTest(text=text):
+                self.assertFalse(agent.makes_decision(text))
+
+    def test_wrong_score_is_refused(self):
+        for text in ("The score is 99.", "The score was 99.", "The risk score for this case is 99.", "الدرجة هي 99."):
+            with self.subTest(text=text):
+                self.assertTrue(agent.states_wrong_score(text, 27))
+        self.assertFalse(agent.states_wrong_score("The score is 27 of 100.", 27))
+
+
+class LanguageTests(BaseTest):
+    def test_page_in_arabic_and_english(self):
+        self.assertContains(self.client.get("/"), 'lang="en" dir="ltr"')
+        self.client.post(reverse("set_language"), {"language": "ar"})
+        page = self.client.get("/")
+        self.assertContains(page, 'lang="ar" dir="rtl"')
+        self.assertContains(page, "تقييم جديد")
+
+    def test_saved_case_is_shown_in_the_chosen_language(self):
+        pk, _ = self.run_for(HIGH)
+        body = json.dumps(self.client.get(reverse("assessment-detail", args=[pk]), HTTP_ACCEPT_LANGUAGE="ar").json()["run"], ensure_ascii=False)
+        self.assertIn("شهادة عمل", body)
+        self.assertNotRegex(re.sub(r'"(run_id|planner|steps|title|detail|problem|brief|summary|key_questions|suggested_next_step|generated_by|'
+                                   r'tasks|id|tool|status|reason)":|"(rules|open|ai \+ rules)"|"\w+_\w+"|true|false', "", body), r"[A-Za-z]{3,}")
+
+    def test_every_text_in_the_page_has_arabic(self):
+        folder = Path(__file__).parent
+        used = set()
+        for path in folder.glob("templates/risk/*.html"):
+            used |= set(re.findall(r'{% t "([^"]+)" %}', path.read_text(encoding="utf-8")))
+        used |= set(re.findall(r"\bt\('([^']+)'\)", (folder / "static/risk/js/app.js").read_text(encoding="utf-8")))
+        for name in ("views", "workflow"):
+            used |= set(re.findall(r'\b(?:_error|fail|say|t|step)\("([^"]+)"', (folder / f"{name}.py").read_text(encoding="utf-8")))
+        self.assertGreater(len(used), 100)
+        self.assertEqual(sorted(used - set(texts.AR)), [])
+
+    def test_translations_keep_the_same_values(self):
+        for key, value in texts.AR.items():
+            self.assertEqual(set(re.findall(r"{\w+}", key)), set(re.findall(r"{\w+}", value)), key)
+
+    def test_ready_summary_in_arabic(self):
+        with override("ar"):
+            self.assertIn("خطورة عالية", agent.ready_brief(score_application(HIGH))["summary"])

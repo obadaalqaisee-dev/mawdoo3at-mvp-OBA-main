@@ -1,0 +1,4 @@
+{% load i18n %}{% get_current_language as LANG %}<form action="{% url 'set_language' %}" method="post">{% csrf_token %}
+  <input type="hidden" name="language" value="{% if LANG == 'ar' %}en{% else %}ar{% endif %}">
+  <button class="pill" lang="{% if LANG == 'ar' %}en{% else %}ar{% endif %}">{% if LANG == 'ar' %}English{% else %}العربية{% endif %}</button>
+</form>

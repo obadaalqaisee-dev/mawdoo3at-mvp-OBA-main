@@ -41,6 +41,8 @@ if errorlevel 1 goto :error
 echo Creating the database ...
 ".venv\Scripts\python.exe" manage.py migrate --noinput
 if errorlevel 1 goto :error
+".venv\Scripts\python.exe" manage.py first_user
+if errorlevel 1 goto :error
 
 echo.
 echo Setup finished. Now double-click run.bat to start the app.

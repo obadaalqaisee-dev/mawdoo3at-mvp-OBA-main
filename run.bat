@@ -18,6 +18,8 @@ if not defined PORT set "PORT=8000"
 
 ".venv\Scripts\python.exe" manage.py migrate --noinput
 if errorlevel 1 goto :error
+".venv\Scripts\python.exe" manage.py first_user
+if errorlevel 1 goto :error
 
 echo.
 echo Mawdoo3at is starting at http://127.0.0.1:%PORT%/

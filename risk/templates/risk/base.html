@@ -1,0 +1,10 @@
+{% load static i18n texts %}{% get_current_language as LANG %}{% get_current_language_bidi as RTL %}<!doctype html>
+<html lang="{{ LANG }}" dir="{% if RTL %}rtl{% else %}ltr{% endif %}">
+<head>
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Mawdoo3at</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="{% static 'risk/css/app.css' %}">
+</head>
+<body>{% block body %}{% endblock %}</body>
+</html>

@@ -1,12 +1,11 @@
-node_modules
-dist
 .git
+.github
 .env
 .env.*
-.manus-logs
-*.manus-starter-*
 .venv
 __pycache__
-db.sqlite3
+*.sqlite3
 staticfiles
-data/raw
+docs
+legacy
+node_modules
