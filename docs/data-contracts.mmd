@@ -1,25 +1,29 @@
 sequenceDiagram
-  participant Officer as Credit Officer
-  participant Web as Frontend
-  participant API as Django JSON API
-  participant Engine as Risk Engine
-  participant Agent as Credit Agent
-  participant LLM as LLM service
-  participant DB as Django ORM + Audit
+  participant O as Officer (browser)
+  participant API as Django API
+  participant S as Score engine
+  participant A as AI agent
+  participant L as AI model (Groq)
+  participant DB as Database
 
-  Officer->>Web: Submit application fields
-  Web->>API: POST /api/assessments/evaluate
-  API->>Engine: validate + score(input)
-  Engine-->>API: risk score, band, contributions
-  API->>DB: persist assessment + event
-  API-->>Web: assessment result
-  Officer->>Web: Request AI brief
-  Web->>API: POST /api/agent/brief
-  API->>Agent: build grounded prompt
-  Agent->>LLM: explain fixed model output
-  LLM-->>Agent: concise analyst brief
-  Agent-->>API: validated brief or rules fallback
-  API-->>Web: brief + governance note
-  Officer->>Web: Record human decision
-  Web->>API: POST /api/assessments/:id/events
-  API->>DB: append immutable audit event
+  O->>API: POST /api/assessments/evaluate
+  API->>API: check every field
+  API->>S: score_application(application)
+  S-->>API: score, level, reasons
+  API->>DB: save assessment and log entry
+  API-->>O: assessment
+  O->>API: POST /api/agent/run/<id>
+  API->>A: run_agent(assessment)
+  A->>A: compare with past loans, check with rules
+  A->>L: plan request (no name, no reference)
+  L-->>A: list of tools
+  A->>A: check the plan, keep the rules plan, run the tools
+  A->>L: summary request
+  L-->>A: summary, questions, next step
+  A->>A: check the text, or use the ready text
+  A->>DB: save run, tasks and log entries
+  API-->>O: steps, tasks and summary
+  O->>API: POST /api/agent/tasks/<id>/done
+  API->>DB: mark the task as done
+  O->>API: POST /api/assessments/<id>/events
+  API->>DB: save the decision once, with the username

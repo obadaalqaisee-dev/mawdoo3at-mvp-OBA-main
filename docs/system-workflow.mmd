@@ -1,14 +1,15 @@
-flowchart LR
-  A[Credit officer enters application] --> B[Frontend validates fields]
-  B --> C[API creates assessment request]
-  C --> D[Risk engine validates and scores]
-  D --> E{Risk policy band}
-  E -->|Low| F[Recommend approve]
-  E -->|Medium| G[Route to manual review]
-  E -->|High| H[Recommend decline or restructure]
-  F --> I[Agent explains model drivers]
-  G --> I
-  H --> I
-  I --> J[Officer reviews evidence and records human decision]
-  J --> K[Persist assessment and audit event]
-  K --> L[Portfolio dashboard and monitoring]
+flowchart TD
+  A[Officer enters the application] --> B{Server checks every field}
+  B -->|Wrong value| X[Clear error message, nothing is saved]
+  B -->|Valid| C[Score: 6 facts give points<br/>low up to 20, medium up to 45, high above 45]
+  C --> D[Save the assessment and the log entry]
+  D --> E[Agent reads the case and compares it<br/>with the 50 closest past loans]
+  E --> F[Agent checks the case with rules]
+  F --> G{AI model answers<br/>and its plan is valid?}
+  G -->|Yes| H[Rules plan + checked AI plan]
+  G -->|No| I[Rules plan only]
+  H --> J[Run the tools: documents, senior review,<br/>safer terms, checklist]
+  I --> J
+  J --> K[Save the tasks and write the summary<br/>AI text is checked, or the ready text is used]
+  K --> L[Officer completes the tasks and decides:<br/>approve, decline or ask for review]
+  L --> M[Final decision is saved once<br/>with the username and time]
