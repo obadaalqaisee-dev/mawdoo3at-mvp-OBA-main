@@ -1,7 +1,7 @@
 """Build data/processed/past_loans.csv, the data source the AI agent uses to find similar past loans.
 
 Source: UCI Machine Learning Repository, "South German Credit (UPDATE)" (id 573).
-License: check the UCI page before sharing the data. The same data listed under id 522 is CC BY 4.0.
+License: CC BY 4.0 (see the UCI page). Name the source when you share the data.
 This is the corrected version of the Statlog German Credit data: the old version has wrong code labels.
 
 Usage:
@@ -69,7 +69,7 @@ def main() -> None:
                 "repaid": r["kredit"],
             })
     (OUT.parent / "past_loans.provenance.json").write_text(json.dumps({
-        "source": URL, "dataset": "South German Credit (UPDATE), UCI id 573", "license": "Check the UCI page (the same data under UCI id 522 is listed as CC BY 4.0)",
+        "source": URL, "dataset": "South German Credit (UPDATE), UCI id 573", "license": "CC BY 4.0",
         "rows": len(rows), "repaid": sum(r["kredit"] for r in rows), "fields": FIELDS,
     }, indent=2) + "\n", encoding="utf-8")
     print(f"Wrote {len(rows)} past loans to {OUT}")
