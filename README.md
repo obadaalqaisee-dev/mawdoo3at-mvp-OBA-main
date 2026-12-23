@@ -91,4 +91,3 @@ For a public server, also set the last lines of `.env.example`.
 
 - [Limitations](docs/limitations-and-next-steps.md) · [Model and data notes](docs/model-governance.md) · [Product brief](docs/product-brief.md) · [Data](data/README.md)
 - All Arabic texts are in `risk/texts.py`.
-- `legacy/`, `plan.md`, `TODO.md` and the Node files (`package.json` and similar) are from earlier versions. The app does not use them.

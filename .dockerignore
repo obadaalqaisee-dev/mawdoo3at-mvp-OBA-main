@@ -7,5 +7,3 @@ __pycache__
 *.sqlite3
 staticfiles
 docs
-legacy
-node_modules
