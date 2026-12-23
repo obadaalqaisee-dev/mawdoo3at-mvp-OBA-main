@@ -19,7 +19,7 @@
 - **Fairness:** age, sex and nationality are not used, but a full fairness test was not done.
 - **AI model:** tested live on 23 December 2026 with `python manage.py test_ai` (3 cases, English and Arabic): 10 of 12 answers were accepted, one was refused by the checks and one hit the Groq request limit. The rules replaced both. This is a small test. The automatic tests use simulated replies.
 - **Free Groq plan:** our key allowed 100 requests a day, which is about 50 assessments. After that the agent works with rules.
-- **Checks on AI text:** they look for common English and Arabic phrases. Unusual wording could pass. The real score is always shown next to the text.
+- **Checks on AI text:** they look for common English and Arabic phrases. Unusual wording can pass, because a word list cannot cover every sentence: in a check with 12 new sentences that decide, 7 were refused and 5 passed. The agent also has no tool that approves or rejects, so such a text can never change a decision. The real score is always shown next to the text.
 - **Language:** text written by the AI model stays in the language it was written in. Everything else changes with the language button.
 - **Waiting time:** each run asks the model twice, and each request waits up to 12 seconds.
 - **Accounts:** all officers have the same rights, there is no limit on wrong passwords, and the database owner can still change the log.

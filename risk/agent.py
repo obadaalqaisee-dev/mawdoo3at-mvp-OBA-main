@@ -21,23 +21,40 @@ AGENT_FIELDS = (
 # A sentence that recommends or states a decision is always refused.
 STRONG_CLAIM = re.compile(
     r"\b(should|must|can|could|is|was|been|be|get|recommend\w*|suggest\w*|advise\w*)\s+(?:(?:to|be|that|we|you|not|an?|the)\s+)*"
-    r"(approv\w*|accept(ed|ing|ance)?|declin(e|ed|ing)|reject\w*|den(y|ied|ial))\b"
-    r"|(تم|تمت|يجب|ينبغي|يمكن|ننصح|أنصح|ينصح|نوصي|أوصي|يوصى|نقترح)\s[^.]{0,20}(موافق|قبول|رفض|اعتماد)", re.I)
+    r"(approv\w*|accept(ed|ing|ance)?|declin(e|ed|ing)|reject\w*|den(y|ied|ial)|grant\w*|refus\w*)\b"
+    r"|(تم|تمت|يجب|ينبغي|يمكن|ننصح|أنصح|ينصح|نوصي|أوصي|يوصى|نقترح|يفضل|نفضل)\s[^.]{0,20}(موافق|قبول|رفض|اعتماد|منح|[إا]عطاء)", re.I)
 # Other sentences with a decision word are refused unless they say who decides, for example "the officer".
 DECISION_WORD = re.compile(
-    r"\b(approv\w*|accept(ed|ing|ance)?|declin(e|ed|ing)|reject\w*|den(y|ied|ial))\b|موافق|مقبول|قبول|رفض|مرفوض|اعتماد", re.I)
+    r"\b(approv\w*|accept(ed|ing|ance)?|declin(e|ed|ing)|reject\w*|den(y|ied|ial)|grant(s|ed|ing)?|refus\w*|turn(s|ed|ing)?\s+(\w+\s+){0,3}down)\b"
+    r"|موافق|[أاني]وافق|مقبول|قبول|رفض|مرفوض|اعتماد", re.I)
+# The same decision in other words: "give the loan", "go ahead with this loan", "deserves the loan".
+LOAN = r"(loans?|money|credit(?!\s+(history|report|score|record)))\b"
+LOAN_DECISION = re.compile(
+    r"\b(giv(e|es|ing)|lend(s|ing)?|issu(e|es|ing)|withhold(ing)?|releas(e|es|ing)|fund(s|ing)?|financ(e|es|ing))\s+(\w+\s+){0,3}" + LOAN +
+    r"|\boffer(s|ing)?\s+(him|her|them|the\s+(customer|applicant))?\s*(the|this|a)\s+" + LOAN +
+    r"|\bsay(ing)?\s+(yes|no)\b|\b(answer|application|request|loan)\s+is\s+an?\s+(yes|no)\b|\banswer\s+is\s+(yes|no)\b"
+    r"|\b(go(es|ing)?\s+ahead|proceed(s|ing)?|move\s+forward)\s+with\s+(the\s+|this\s+|a\s+)?" + LOAN +
+    r"|\b(deserves?|qualif(y|ies)\s+for|eligible\s+for|(should|must|can)\s+(not\s+)?(get|have|receive))\s+(the\s+|this\s+|a\s+)?" + LOAN +
+    r"|\b(safe|ok|okay|fine)\s+to\s+(give|lend|issue|fund|finance)\b"
+    r"|([أإا]?منح|تمنح|يمنح|نمنح|[إأا]عطاء|[أإا]عط|تعط|يعط|نعط|صرف|يستحق|تستحق|مؤهل|المضي)[^.]{0,25}(قرض|تمويل)|[إأا]قراض|قرض[^.]{0,20}(صرفه|منحه|[إأا]عطاؤه|[إأا]عطائه)", re.I)
 WHO_DECIDES = re.compile(r"\b(officer|human|reviewer|agent|before)\b|الموظف|المراجع|الوكيل|قبل ", re.I)
-SCORE_CLAIM = re.compile(r"(?:\bscore\b|درجة|النتيجة|التقييم)[^.\d]{0,40}(\d+)", re.I)
-TOOL_NAME = re.compile(r"\bapproval checklist\b|قائمة الموافقة", re.I)  # the name of an allowed tool, not a decision
+# A number after "score" that counts something else ("3 missed payments", "60 months", "9,000") is not a score.
+SCORE_CLAIM = re.compile(
+    r"(?:\bscore\b|درجة|النتيجة|التقييم)[^.\d]{0,40}(\d+)(?!\d|,\d|[\s-]*(?:missed|late|past|similar|facts?|factors?|months?|years?|loans?|payments?|شهر|[أا]شهر|سنة|سنوات|عوامل|قروض|قرض))", re.I)
+# Text that is removed before the check, because it is not a decision about this loan.
+NOT_A_DECISION = re.compile(
+    r"\bapproval checklist\b|قائمة الموافقة"  # the name of an allowed tool
+    r"|\b(previous|past|earlier|prior)\s+(loans?|credits?|applications?)\s+(was|were|got|been)\s+(declined|rejected|refused|denied|approved|accepted|granted)\b"
+    r"|(رفض|قبول)\s+(له\s+|لها\s+)?(قرض|طلب)\s+سابق", re.I)
 ARABIC_MARKS = re.compile(r"[\u064b-\u0652\u0640]")
 
 
 def makes_decision(text: str) -> bool:
-    text = TOOL_NAME.sub("checklist", ARABIC_MARKS.sub("", text))
+    text = NOT_A_DECISION.sub("checklist", ARABIC_MARKS.sub("", text))
     for sentence in re.split(r"[.!?؟\n;؛]+", text):
         if STRONG_CLAIM.search(sentence):
             return True
-        if DECISION_WORD.search(sentence) and not WHO_DECIDES.search(sentence):
+        if (DECISION_WORD.search(sentence) or LOAN_DECISION.search(sentence)) and not WHO_DECIDES.search(sentence):
             return True
     return False
 

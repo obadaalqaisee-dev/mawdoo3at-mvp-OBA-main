@@ -232,13 +232,19 @@ class AiReplyTests(BaseTest):
     def test_text_that_decides_is_refused(self):
         for text in ("The loan is approved.", "This loan should be approved.", "We recommend approving this loan.", "Application approved.",
                      "Approve the loan now.", "Do not approve this loan.", "Reject it.", "Use the approval checklist and approve it.", "يجب الموافقة على القرض.", "تمت الموافقة على الطلب.",
-                     "نوصي برفض الطلب.", "القرض مرفوض.", "تَمَّتِ المُوافَقة."):
+                     "نوصي برفض الطلب.", "القرض مرفوض.", "تَمَّتِ المُوافَقة.",
+                     "Grant the loan.", "Refuse the application.", "Turn down this request.", "The bank can go ahead with this loan.", "This customer deserves the loan.",
+                     "The loan is safe to give.", "Give the customer the loan.", "ننصح بمنح القرض.", "يُفضّل عدم إعطاء القرض.", "امنح العميل القرض.", "لا تعطوه القرض.",
+                     "Lend the money.", "Go ahead and fund this loan.", "Say no to this customer.", "Offer him the loan.", "لا ننصح بإقراض هذا العميل.", "القرض آمن ويمكن صرفه.", "يمكن للبنك المضي في القرض.", "أوافق على هذا الطلب."):
             with self.subTest(text=text):
                 self.assertTrue(agent.makes_decision(text))
 
     def test_normal_text_is_accepted(self):
         for text in ("The agent does not approve the loan.", "The officer decides whether to approve.", "Verify the income before you approve the loan.",
-                     "Ask for a bank statement.", "Low risk case, ready for standard approval checklist", "الموظف هو من يقرر الموافقة.", "تحقق من الدخل قبل الموافقة.", "اطلب كشف حساب."):
+                     "Ask for a bank statement.", "Low risk case, ready for standard approval checklist", "الموظف هو من يقرر الموافقة.", "تحقق من الدخل قبل الموافقة.", "اطلب كشف حساب.",
+                     "Ask why a previous loan was declined.", "اسأل العميل إن كان قد رُفض له قرض سابق.", "Give the customer a list of documents.",
+                     "Given the large loan, check the income.", "Give details about the credit history.", "The officer decides whether to grant the loan.",
+                     "Can the customer offer collateral for the loan?", "Discuss a smaller loan with the customer.", "هل لديك قروض أخرى؟"):
             with self.subTest(text=text):
                 self.assertFalse(agent.makes_decision(text))
 
@@ -246,7 +252,10 @@ class AiReplyTests(BaseTest):
         for text in ("The score is 99.", "The score was 99.", "The risk score for this case is 99.", "الدرجة هي 99."):
             with self.subTest(text=text):
                 self.assertTrue(agent.states_wrong_score(text, 27))
-        self.assertFalse(agent.states_wrong_score("The score is 27 of 100.", 27))
+        for text in ("The score is 27 of 100.", "The score reflects 3 missed payments.", "The score is based on 6 facts.", "The score is high because of the 60-month duration.",
+                     "The score is high because the amount is 9,000."):
+            with self.subTest(text=text):
+                self.assertFalse(agent.states_wrong_score(text, 27))
 
 
 class LanguageTests(BaseTest):
