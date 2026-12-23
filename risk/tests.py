@@ -231,14 +231,14 @@ class AiReplyTests(BaseTest):
 
     def test_text_that_decides_is_refused(self):
         for text in ("The loan is approved.", "This loan should be approved.", "We recommend approving this loan.", "Application approved.",
-                     "Approve the loan now.", "Do not approve this loan.", "Reject it.", "يجب الموافقة على القرض.", "تمت الموافقة على الطلب.",
+                     "Approve the loan now.", "Do not approve this loan.", "Reject it.", "Use the approval checklist and approve it.", "يجب الموافقة على القرض.", "تمت الموافقة على الطلب.",
                      "نوصي برفض الطلب.", "القرض مرفوض.", "تَمَّتِ المُوافَقة."):
             with self.subTest(text=text):
                 self.assertTrue(agent.makes_decision(text))
 
     def test_normal_text_is_accepted(self):
         for text in ("The agent does not approve the loan.", "The officer decides whether to approve.", "Verify the income before you approve the loan.",
-                     "Ask for a bank statement.", "الموظف هو من يقرر الموافقة.", "تحقق من الدخل قبل الموافقة.", "اطلب كشف حساب."):
+                     "Ask for a bank statement.", "Low risk case, ready for standard approval checklist", "الموظف هو من يقرر الموافقة.", "تحقق من الدخل قبل الموافقة.", "اطلب كشف حساب."):
             with self.subTest(text=text):
                 self.assertFalse(agent.makes_decision(text))
 

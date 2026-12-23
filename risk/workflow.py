@@ -92,7 +92,7 @@ def plan_with_llm(application: dict, result: dict, similar: dict | None, finding
     }
     actions = read_json(call_llm([
         {"role": "system", "content": "You are a loan-processing agent. Choose the next steps by using only the given tools. "
-                                      "You must never approve or reject a loan. Return JSON: "
+                                      "You must never approve or reject a loan, and never use these words in a reason. Return JSON: "
                                       '{"actions": [{"tool": "...", "documents": ["..."], "reason": "one short sentence"}]}. '
                                       f"Write each reason in {answer_language()}. Keep tool and document names exactly as given."},
         {"role": "user", "content": json.dumps(prompt)},

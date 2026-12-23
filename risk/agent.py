@@ -28,11 +28,13 @@ DECISION_WORD = re.compile(
     r"\b(approv\w*|accept(ed|ing|ance)?|declin(e|ed|ing)|reject\w*|den(y|ied|ial))\b|موافق|مقبول|قبول|رفض|مرفوض|اعتماد", re.I)
 WHO_DECIDES = re.compile(r"\b(officer|human|reviewer|agent|before)\b|الموظف|المراجع|الوكيل|قبل ", re.I)
 SCORE_CLAIM = re.compile(r"(?:\bscore\b|درجة|النتيجة|التقييم)[^.\d]{0,40}(\d+)", re.I)
+TOOL_NAME = re.compile(r"\bapproval checklist\b|قائمة الموافقة", re.I)  # the name of an allowed tool, not a decision
 ARABIC_MARKS = re.compile(r"[\u064b-\u0652\u0640]")
 
 
 def makes_decision(text: str) -> bool:
-    for sentence in re.split(r"[.!?؟\n;؛]+", ARABIC_MARKS.sub("", text)):
+    text = TOOL_NAME.sub("checklist", ARABIC_MARKS.sub("", text))
+    for sentence in re.split(r"[.!?؟\n;؛]+", text):
         if STRONG_CLAIM.search(sentence):
             return True
         if DECISION_WORD.search(sentence) and not WHO_DECIDES.search(sentence):
@@ -82,7 +84,7 @@ def call_llm(messages: list) -> str:
     model = os.getenv("LLM_MODEL") or "openai/gpt-oss-120b"
     if not api_url or not api_key:
         raise LLMUnavailable("no AI key")
-    payload = {"model": model, "messages": messages, "max_completion_tokens": 2000,
+    payload = {"model": model, "messages": messages, "max_completion_tokens": 1000,
                "response_format": {"type": "json_object"}}
     if "gpt-oss" in model:  # this model thinks before it answers; keep the thinking short
         payload["reasoning_effort"] = "low"

@@ -26,8 +26,10 @@ class Command(BaseCommand):
             raise CommandError(f"The AI model is not available: {error}. Check LLM_API_URL and LLM_API_KEY in .env.")
         logging.getLogger("risk").setLevel(logging.WARNING)
         good = total = 0
+        self.stdout.write("This takes about one minute, because the free Groq plan limits the requests per minute.")
         for language in ("en", "ar"):
             for name, application in (("low", LOW), ("medium", MEDIUM), ("high", HIGH)):
+                time.sleep(9)
                 with override(language):
                     start = time.monotonic()
                     result, similar = score_application(application), similar_loans(application)
