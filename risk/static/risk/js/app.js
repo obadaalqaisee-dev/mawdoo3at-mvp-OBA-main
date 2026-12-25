@@ -6,6 +6,9 @@ const t = (text) => TEXTS[text] || text;
 const esc = (value) => String(value).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#039;' }[c]));
 const date = (value) => new Date(value).toLocaleDateString(LANG === 'ar' ? 'ar-u-nu-latn' : 'en-GB');
 let current = null; // the assessment in the result panel
+const running = new Set(); // assessments the agent is checking now
+let listPage = 1;
+let listRequest = 0;
 
 async function api(url, body) {
   const options = body === undefined ? {} : {
@@ -42,9 +45,25 @@ async function loadList() {
   const none = `<p>${esc(t('No assessments yet.'))}</p>`;
   $('#activity').innerHTML = items.slice(0, 5).map((item) =>
     `<button class="row" data-open="${item.id}"><span><strong>${esc(item.customer_name)}</strong><small>${esc(item.customer_reference)}</small></span>${badge(item.risk_band)}</button>`).join('') || none;
+  await loadTable();
+}
+async function loadTable() {
+  const query = $('#search').value.trim();
+  const request = ++listRequest;
+  const { items, page, pages } = await api(`/api/assessments/recent?page=${listPage}&q=${encodeURIComponent(query)}`);
+  if (request !== listRequest) return; // a newer search is on its way
+  listPage = page;
+  $('#page').textContent = `${page} / ${pages}`;
+  $('#previous').disabled = page <= 1;
+  $('#next').disabled = page >= pages;
+  const none = `<p>${esc(query ? t('No results.') : t('No assessments yet.'))}</p>`;
   $('#table').innerHTML = items.map((item) =>
     `<tr><td><button class="link" data-open="${item.id}">${esc(item.customer_name)}</button></td><td>${esc(item.customer_reference)}</td><td>${item.risk_score}</td><td>${badge(item.risk_band)}</td><td>${esc(decision(item))}</td><td>${date(item.created_at)}</td></tr>`).join('') || `<tr><td colspan="6">${none}</td></tr>`;
 }
+const openPage = (page) => { listPage = page; loadTable().catch((error) => alert(error.message)); };
+$('#search').addEventListener('input', () => openPage(1));
+$('#previous').addEventListener('click', () => openPage(listPage - 1));
+$('#next').addEventListener('click', () => openPage(listPage + 1));
 document.addEventListener('click', async (event) => {
   const button = event.target.closest('[data-open]');
   if (!button) return;
@@ -74,7 +93,8 @@ function agentMarkup(run) {
     <h3>${esc(t('Tasks for the officer'))}</h3>${tasks || `<p>${esc(t('No tasks.'))}</p>`}
     <details><summary>${esc(t('How the agent worked'))} <span class="tag">${esc(t(run.planner))}</span></summary><ol>${steps}</ol></details>`;
 }
-function render(item, agentHtml) {
+const agentBox = (item) => (running.has(item.id) ? `<p>${esc(t('The agent is checking the application…'))}</p>` : agentMarkup(item.run));
+function render(item) {
   current = item;
   const drivers = item.contributions.filter((c) => c.value !== 0).map((c) =>
     `<div class="driver"><div><span>${esc(c.label)}</span><strong dir="ltr">${c.value > 0 ? '+' : ''}${c.value}</strong></div><div class="track"><span class="${c.value > 0 ? 'high' : 'low'}" style="width:${Math.min(100, Math.abs(c.value) * 11)}%"></span></div><small>${esc(c.explanation)}</small></div>`).join('');
@@ -84,7 +104,7 @@ function render(item, agentHtml) {
     <div class="card"><h2>${esc(t('Why this score?'))}</h2>${drivers
       ? `<p>${esc(t('Plus raises the risk, minus lowers it.'))}</p>${drivers}`
       : `<p>${esc(t('This assessment was made with an older model, so the reasons are not available.'))}</p>`}</div>
-    <div class="card"><h2>${esc(t('AI agent'))}</h2><div id="agent">${agentHtml || agentMarkup(item.run)}</div></div>
+    <div class="card"><h2>${esc(t('AI agent'))}</h2><div id="agent">${agentBox(item)}</div></div>
     <div class="card"><h2>${esc(t('Your decision'))}</h2>${item.officer_decision
       ? `<p class="final ${item.officer_decision}">${esc(decision(item))}</p>`
       : `<p>${esc(t('The agent cannot approve or reject a loan. You decide, and the decision is saved once.'))}</p><div class="decide">
@@ -95,11 +115,15 @@ function render(item, agentHtml) {
 }
 async function runAgent() {
   const item = current;
-  render(item, `<p>${esc(t('The agent is checking the application…'))}</p>`);
+  if (running.has(item.id)) return;
+  running.add(item.id);
+  $('#agent').innerHTML = agentBox(item);
   try {
-    item.run = await api(`/api/agent/run/${item.id}`, {});
-    if (current?.id === item.id) $('#agent').innerHTML = agentMarkup(item.run);
+    const run = await api(`/api/agent/run/${item.id}`, {});
+    running.delete(item.id);
+    if (current?.id === item.id) { current.run = run; $('#agent').innerHTML = agentMarkup(run); } // current can be a newer copy
   } catch (error) {
+    running.delete(item.id);
     if (current?.id === item.id) $('#agent').innerHTML = `<p class="error">${esc(t('The agent could not finish.'))}</p>${agentMarkup(null)}`;
   }
 }
@@ -109,13 +133,15 @@ $('#result-panel').addEventListener('click', async (event) => {
   if (button.id === 'run-agent') { runAgent(); return; }
   if (button.dataset.event && button.dataset.event !== 'human_review_requested' && !confirm(t('Save this final decision?'))) return;
   button.disabled = true;
+  const item = current; // the officer may open another case while we wait
   try {
     if (button.dataset.task) {
       await api(`/api/agent/tasks/${button.dataset.task}/done`, {});
-      current.run.tasks.find((task) => String(task.id) === button.dataset.task).status = 'done';
-      $('#agent').innerHTML = agentMarkup(current.run);
+      const task = current?.id === item.id && current.run?.tasks.find((one) => String(one.id) === button.dataset.task);
+      if (task) { task.status = 'done'; $('#agent').innerHTML = agentBox(current); }
     } else if (button.dataset.event) {
-      render(await api(`/api/assessments/${current.id}/events`, { event_type: button.dataset.event }));
+      const saved = await api(`/api/assessments/${item.id}/events`, { event_type: button.dataset.event });
+      if (current?.id === item.id) render(saved);
       loadList();
     }
   } catch (error) { button.disabled = false; alert(error.message); }

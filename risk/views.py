@@ -3,6 +3,7 @@ import math
 from typing import Any
 
 from django.contrib.auth.decorators import login_not_required
+from django.core.paginator import Paginator
 from django.db import transaction
 from django.db.models import Avg, Count, Q
 from django.http import JsonResponse
@@ -20,6 +21,7 @@ LABELS = {
     "duration_months": "Duration in months", "credit_amount": "Requested amount", "employment_years": "Years in current job",
     "installment_rate": "Installment share of income", "existing_credits": "Current loans",
 }
+PAGE_SIZE = 50
 MAX_LENGTH = {"customer_name": 120, "customer_reference": 80}
 CHOICES = {
     "checking_status": {"overdrawn", "under_200", "above_200", "no_account"},
@@ -73,6 +75,8 @@ def _parse_application(raw: Any) -> dict[str, Any]:
             result[field] = value.strip()
             if not result[field]:
                 fail("{field} is required.")
+            if any("\ud800" <= char <= "\udfff" for char in value):  # a broken character that cannot be saved
+                fail("{field} is not valid.")
             if len(result[field]) > MAX_LENGTH.get(field, 999):
                 fail("{field} is too long.")
     return result
@@ -80,6 +84,11 @@ def _parse_application(raw: Any) -> dict[str, Any]:
 
 def _error(message: str, status: int = 400) -> JsonResponse:
     return JsonResponse({"error": t(message)}, status=status)
+
+
+def _decided(reference: str):
+    """Assessments with this application reference that already have a final decision."""
+    return Assessment.objects.filter(customer_reference__iexact=reference).exclude(officer_decision="")
 
 
 def _summary(item: Assessment) -> dict:
@@ -116,24 +125,31 @@ def health(request):
 
 @require_GET
 def recent_assessments(request):
-    """The last 50 assessments and the totals for the overview page."""
+    """One page of assessments (newest first, optional search) and the totals for the overview page."""
     stats = Assessment.objects.aggregate(
         total=Count("id"), average_score=Avg("risk_score"), waiting=Count("id", filter=Q(officer_decision="")),
         low=Count("id", filter=Q(risk_band="low")), medium=Count("id", filter=Q(risk_band="medium")), high=Count("id", filter=Q(risk_band="high")))
     stats["average_score"] = round(stats["average_score"] or 0)
-    return JsonResponse({"items": [_summary(item) for item in Assessment.objects.all()[:50]], "stats": stats})
+    query = request.GET.get("q", "").strip()
+    items = Assessment.objects.order_by("-created_at", "-id")
+    if query:
+        items = items.filter(Q(customer_name__icontains=query) | Q(customer_reference__icontains=query))
+    page = Paginator(items, PAGE_SIZE).get_page(request.GET.get("page"))
+    return JsonResponse({"items": [_summary(item) for item in page], "stats": stats, "page": page.number, "pages": page.paginator.num_pages})
 
 
 @require_POST
 def evaluate(request):
     try:
         raw = json.loads(request.body)
-    except ValueError:
+    except (ValueError, RecursionError):
         return _error("The application data is not valid.")
     try:
         application = _parse_application(raw)
     except ValueError as error:
         return _error(str(error))
+    if _decided(application["customer_reference"]).exists():
+        return _error("This application already has a final decision.", 409)
     result = score_application(application)
     with transaction.atomic():
         assessment = Assessment.objects.create(
@@ -156,7 +172,7 @@ def decision_event(request, assessment_id: int):
     """The officer asks for a review, approves or declines. The final decision is saved once."""
     try:
         event_type = json.loads(request.body)["event_type"]
-    except (ValueError, KeyError, TypeError):
+    except (ValueError, KeyError, TypeError, RecursionError):
         event_type = None
     if not isinstance(event_type, str) or event_type not in EVENTS:
         return _error("Unknown decision.")
@@ -167,6 +183,9 @@ def decision_event(request, assessment_id: int):
         # update() changes the row only if there is no decision yet, so two officers cannot both decide
         open_case = Assessment.objects.filter(pk=assessment_id, officer_decision="")
         if not (open_case.update(officer_decision=DECISIONS[event_type]) if event_type in DECISIONS else open_case.exists()):
+            return _error("This application already has a final decision.", 409)
+        if event_type in DECISIONS and _decided(assessment.customer_reference).exclude(pk=assessment_id).exists():
+            transaction.set_rollback(True)  # another assessment of the same application was decided
             return _error("This application already has a final decision.", 409)
         DecisionEvent.objects.create(assessment=assessment, event_type=event_type, actor=request.user.get_username(), message=EVENTS[event_type])
     assessment.refresh_from_db()

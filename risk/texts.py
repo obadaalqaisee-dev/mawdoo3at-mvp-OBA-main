@@ -53,6 +53,7 @@ AR = {
     "Why this score?": "لماذا هذه الدرجة؟", "Plus raises the risk, minus lowers it.": "الموجب يرفع الخطورة والسالب يخفضها.",
     "This assessment was made with an older model, so the reasons are not available.": "أُجري هذا التقييم بنموذج أقدم، لذلك لا تتوفر الأسباب.",
     "Loan duration": "مدة القرض", "Employment": "العمل", "No clear effect.": "لا يوجد أثر واضح.",
+    "Close to the average customer: only a small effect.": "قريب من متوسط العملاء: أثره بسيط.",
     "Customers with this account status missed payments more often.": "العملاء بهذه الحالة للحساب تعثروا أكثر.",
     "Customers with this account status repaid more often.": "العملاء بهذه الحالة للحساب سددوا أكثر.",
     "This repayment history is linked to more missed payments.": "هذا السجل يرتبط بتعثر أكثر.",
@@ -93,7 +94,8 @@ AR = {
     "Ask for review": "طلب مراجعة", "Approve": "موافقة", "Decline": "رفض", "Save this final decision?": "هل تريد حفظ هذا القرار النهائي؟",
     "approved": "تمت الموافقة", "declined": "مرفوض", "waiting": "بانتظار القرار",
     "Asked for another review.": "طلب مراجعة أخرى.", "Approved the loan.": "وافق على القرض.", "Declined the loan.": "رفض القرض.",
-    "The last 50 applications. Click one to open it.": "آخر 50 طلباً. اضغط على أي طلب لفتحه.",
+    "Click an application to open it.": "اضغط على أي طلب لفتحه.", "Search by name or reference": "ابحث بالاسم أو رقم الطلب",
+    "Previous": "السابق", "Next": "التالي", "No results.": "لا توجد نتائج.",
     "Applicant": "مقدم الطلب", "Reference": "رقم الطلب", "Risk": "الخطورة", "Score": "الدرجة", "Decision": "القرار", "Date": "التاريخ", "Open": "فتح",
     # about the model
     "How the score works": "كيف تُحسب الدرجة",

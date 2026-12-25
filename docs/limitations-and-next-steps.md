@@ -17,9 +17,9 @@
 - **Test of the score:** the groups were chosen after looking at the same data, so the quality on new loans may be a little lower.
 - **Left out of the score:** housing, installment share and number of loans. In this old data, a higher installment share goes with *fewer* unpaid loans, which does not make sense for a bank rule. The agent still uses them in its checks and comparison.
 - **Fairness:** age, sex and nationality are not used, but a full fairness test was not done.
-- **AI model:** tested live on 23 December 2026 with `python manage.py test_ai` (3 cases, English and Arabic): 10 of 12 answers were accepted, one was refused by the checks and one hit the Groq request limit. The rules replaced both. This is a small test. The automatic tests use simulated replies.
+- **AI model:** tested live with `python manage.py test_ai` (3 cases, English and Arabic). 23 December 2026: 10 of 12 answers were accepted in the first run and 12 of 12 in a later run. 25 December 2026: 11 of 12, then 12 of 12 with the final code. The rules replace a refused answer. This is a small test. The automatic tests use simulated replies.
 - **Free Groq plan:** our key allowed 100 requests a day, which is about 50 assessments. After that the agent works with rules.
-- **Checks on AI text:** they look for common English and Arabic phrases. Unusual wording can pass, because a word list cannot cover every sentence: in a check with 12 new sentences that decide, 7 were refused and 5 passed. The agent also has no tool that approves or rejects, so such a text can never change a decision. The real score is always shown next to the text.
+- **Checks on AI text:** they look for known English and Arabic phrases, and a word list cannot cover every sentence. On 25 December 2026 we wrote 12 new sentences that decide without the usual words, and all 12 passed the check. These phrases were added, but other unusual wording can still pass. The real score is always shown next to the text.
 - **Language:** text written by the AI model stays in the language it was written in. Everything else changes with the language button.
 - **Waiting time:** each run asks the model twice, and each request waits up to 12 seconds.
 - **Accounts:** all officers have the same rights, there is no limit on wrong passwords, and the database owner can still change the log.

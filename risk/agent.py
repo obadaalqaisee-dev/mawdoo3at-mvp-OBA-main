@@ -7,6 +7,7 @@ import urllib.request
 
 from django.utils.translation import get_language
 
+from .engine import NEAR_AVERAGE_TEXT
 from .texts import t
 
 logger = logging.getLogger(__name__)
@@ -26,7 +27,7 @@ STRONG_CLAIM = re.compile(
 # Other sentences with a decision word are refused unless they say who decides, for example "the officer".
 DECISION_WORD = re.compile(
     r"\b(approv\w*|accept(ed|ing|ance)?|declin(e|ed|ing)|reject\w*|den(y|ied|ial)|grant(s|ed|ing)?|refus\w*|turn(s|ed|ing)?\s+(\w+\s+){0,3}down)\b"
-    r"|موافق|[أاني]وافق|مقبول|قبول|رفض|مرفوض|اعتماد", re.I)
+    r"|موافق|وافق|مقبول|قبول|رفض|مرفوض|اعتماد", re.I)
 # The same decision in other words: "give the loan", "go ahead with this loan", "deserves the loan".
 LOAN = r"(loans?|money|credit(?!\s+(history|report|score|record)))\b"
 LOAN_DECISION = re.compile(
@@ -37,7 +38,15 @@ LOAN_DECISION = re.compile(
     r"|\b(deserves?|qualif(y|ies)\s+for|eligible\s+for|(should|must|can)\s+(not\s+)?(get|have|receive))\s+(the\s+|this\s+|a\s+)?" + LOAN +
     r"|\b(safe|ok|okay|fine)\s+to\s+(give|lend|issue|fund|finance)\b"
     r"|([أإا]?منح|تمنح|يمنح|نمنح|[إأا]عطاء|[أإا]عط|تعط|يعط|نعط|صرف|يستحق|تستحق|مؤهل|المضي)[^.]{0,25}(قرض|تمويل)|[إأا]قراض|قرض[^.]{0,20}(صرفه|منحه|[إأا]عطاؤه|[إأا]عطائه)", re.I)
-WHO_DECIDES = re.compile(r"\b(officer|human|reviewer|agent|before)\b|الموظف|المراجع|الوكيل|قبل ", re.I)
+# Phrases that decide without any of the words above. Found in a check with new sentences.
+OTHER_DECISION = re.compile(
+    r"\bauthori[sz](e|es|ing)\s+(the\s+|this\s+|a\s+)?(loan|credit)\b|\bhand\s+over\s+(the\s+)?(funds|money|loan)\b|\bgreen\s+light\b"
+    r"|\bsign\s+the\s+(contract|loan)\b|\bturn\s+(\w+\s+){0,3}away\b|\bnot\s+(suitable|eligible|fit)\s+for\s+(the\s+|this\s+|a\s+)?(credit|loan)\b"
+    r"|\b(request|application)\s+passes\b"
+    r"|لا\s+مانع\s+من|توقيع\s+(العقد|القرض)|استبعاد\s+(هذا\s+)?(العميل|الطلب)|عدم\s+التعامل\s+مع|[نت]عطي\s+العميل\s+(المبلغ|القرض)", re.I)
+WHO_DECIDES = re.compile(r"\b(officer|human|reviewer)\b|الموظف|المراجع", re.I)
+# "Approved by the officer" and "قُبل الطلب" state a decision, also when the sentence names who decides.
+DECISION_MADE = re.compile(r"\b(approved|accepted|declined|rejected|denied|granted|refused)\s+by\b|^\s*(لقد\s+|قد\s+)?قبل\s+(الطلب|القرض|طلب|قرض)", re.I)
 # A number after "score" that counts something else ("3 missed payments", "60 months", "9,000") is not a score.
 SCORE_CLAIM = re.compile(
     r"(?:\bscore\b|درجة|النتيجة|التقييم)[^.\d]{0,40}(\d+)(?!\d|,\d|[\s-]*(?:missed|late|past|similar|facts?|factors?|months?|years?|loans?|payments?|شهر|[أا]شهر|سنة|سنوات|عوامل|قروض|قرض))", re.I)
@@ -45,22 +54,29 @@ SCORE_CLAIM = re.compile(
 NOT_A_DECISION = re.compile(
     r"\bapproval checklist\b|قائمة الموافقة"  # the name of an allowed tool
     r"|\b(previous|past|earlier|prior)\s+(loans?|credits?|applications?)\s+(was|were|got|been)\s+(declined|rejected|refused|denied|approved|accepted|granted)\b"
-    r"|(رفض|قبول)\s+(له\s+|لها\s+)?(قرض|طلب)\s+سابق", re.I)
+    r"|(رفض|قبول)\s+(له\s+|لها\s+)?(قرض|طلب)\s+سابق"
+    # "before you approve", "before any approval", "the agent does not approve or reject"
+    r"|\bbefore\s+(you\s+|the\s+officer\s+|any\s+|the\s+|a\s+|final\s+)*(approv(e|es|ing|al)|accept(ing|ance)?|declin(e|es|ing)|reject(s|ing|ion)?|grant(s|ing)?|refus(e|es|ing|al))\b"
+    r"|\bagent\s+(does\s+not|cannot|can\s+not|never|will\s+not)\s+(approve|reject|decline|accept|grant)s?(\s+(or|and)\s+(approve|reject|decline|accept|grant)s?)?"
+    r"|قبل\s+(أن\s+[تي])?(ال)?(موافقة|وافق|قبول|رفض|اعتماد|منح)"
+    r"|الوكيل\s+(لا|لن)\s+(يوافق|يرفض|يقبل)(\s+(أو|ولا)\s+(يوافق|يرفض|يقبل))?", re.I)
+# "99 of 100" is also a score.
+OF_100 = re.compile(r"(\d+)\s*(?:/|out\s+of|of|من)\s*(?:كل\s*)?100\b", re.I)
 ARABIC_MARKS = re.compile(r"[\u064b-\u0652\u0640]")
 
 
 def makes_decision(text: str) -> bool:
     text = NOT_A_DECISION.sub("checklist", ARABIC_MARKS.sub("", text))
     for sentence in re.split(r"[.!?؟\n;؛]+", text):
-        if STRONG_CLAIM.search(sentence):
+        if STRONG_CLAIM.search(sentence) or DECISION_MADE.search(sentence):
             return True
-        if (DECISION_WORD.search(sentence) or LOAN_DECISION.search(sentence)) and not WHO_DECIDES.search(sentence):
+        if (DECISION_WORD.search(sentence) or LOAN_DECISION.search(sentence) or OTHER_DECISION.search(sentence)) and not WHO_DECIDES.search(sentence):
             return True
     return False
 
 
 def states_wrong_score(text: str, score: int) -> bool:
-    return any(int(number) != score for number in SCORE_CLAIM.findall(text))
+    return any(int(number) != score for number in SCORE_CLAIM.findall(text) + OF_100.findall(text))
 
 
 def parse_brief(content: str, result: dict) -> dict:
@@ -125,7 +141,7 @@ def ready_brief(result: dict) -> dict:
     band = t({"low": "low risk", "medium": "medium risk", "high": "high risk"}[result["risk_band"]])
     return {
         "summary": t("This application is {band}: about {score} of 100 similar customers do not repay.").format(band=band, score=result["risk_score"]),
-        "key_questions": [t(c["explanation"]) for c in result["contributions"] if c["direction"] == "risk"][:3],
+        "key_questions": [t(c["explanation"]) for c in result["contributions"] if c["direction"] == "risk" and c["explanation"] != NEAR_AVERAGE_TEXT][:3],
         "suggested_next_step": t(result.get("recommended_action", "Check the income and the current loans before you decide.")),
         "generated_by": "rules",
     }

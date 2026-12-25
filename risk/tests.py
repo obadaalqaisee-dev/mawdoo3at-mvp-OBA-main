@@ -6,13 +6,16 @@ from pathlib import Path
 from unittest import mock
 
 from django.contrib.auth.models import User
+from django.core.management import CommandError, call_command
 from django.test import TestCase
 from django.urls import reverse
 from django.utils.translation import override
 
-from . import agent, texts, workflow
-from .data_source import DataSourceError, similar_loans
-from .engine import EXPLAIN, FEATURES, load_weights, score_application
+from . import agent, texts, views, workflow
+from scripts.train_score import predict
+
+from .data_source import DataSourceError, load_past_loans, similar_loans
+from .engine import EXPLAIN, FEATURES, NEAR_AVERAGE_TEXT, band_for, load_weights, score_application
 from .models import Assessment, DecisionEvent
 
 LOW = {
@@ -64,6 +67,9 @@ class LoginTests(BaseTest):
 
     def test_login_with_password(self):
         self.client.logout()
+        User.objects.all().delete()
+        with mock.patch.dict(os.environ, {"DJANGO_SUPERUSER_USERNAME": "first", "DJANGO_SUPERUSER_PASSWORD": "123"}), self.assertRaises(CommandError):
+            call_command("first_user")
         User.objects.create_user("sara", password="a-long-password")
         self.assertContains(self.client.post(reverse("login"), {"username": "sara", "password": "wrong"}), "Wrong username or password.")
         self.assertRedirects(self.client.post(reverse("login"), {"username": "sara", "password": "a-long-password"}), "/")
@@ -78,6 +84,13 @@ class ScoreTests(BaseTest):
         self.assertEqual(score_application({**MEDIUM, "age_years": 19}), score_application({**MEDIUM, "age_years": 60}))
 
     def test_every_group_has_points(self):
+        for loan in load_past_loans():  # the shown score, the level and the training rule always agree
+            result = score_application(loan)
+            self.assertEqual(result["risk_band"], band_for(result["risk_score"] / 100))
+            self.assertAlmostEqual(result["risk_score"] / 100, min(max(predict(load_weights(), loan), 0.05), 0.95), delta=0.0101)
+            self.assertEqual(result["risk_band"], band_for(predict(load_weights(), loan)))
+        texts_for = {c["key"]: c["explanation"] for c in score_application(MEDIUM)["contributions"]}
+        self.assertEqual((texts_for["credit_history"], texts_for["employment_years"]), (NEAR_AVERAGE_TEXT, NEAR_AVERAGE_TEXT))
         points = load_weights()["points"]
         self.assertEqual({f: set(g) for f, g in points.items()}, {f: set(g) for f, g in FEATURES.items()})
         self.assertEqual(set(EXPLAIN), set(FEATURES))
@@ -96,11 +109,11 @@ class InputTests(BaseTest):
         cases = [("credit_amount", -5000), ("credit_amount", float("inf")), ("credit_amount", float("nan")), ("credit_amount", 10 ** 400),
                  ("duration_months", 36.9), ("duration_months", "36.5"), ("employment_years", "nan"), ("existing_credits", True),
                  ("installment_rate", 5), ("customer_name", None), ("customer_name", {"a": 1}), ("customer_name", "  "),
-                 ("customer_name", "x" * 500), ("housing", "castle"), ("housing", ["own"])]
+                 ("customer_name", "x" * 500), ("customer_name", "\ud800"), ("housing", "castle"), ("housing", ["own"])]
         for field, value in cases:
             with self.subTest(field=field, value=str(value)[:12]):
                 self.assertEqual(self.post("evaluate", {**LOW, field: value}).status_code, 400)
-        for body in ("[]", "null", "not json", b"\xff"):
+        for body in ("[]", "null", "not json", b"\xff", "[" * 200000):
             with self.subTest(body=body):
                 self.assertEqual(self.client.post(reverse("evaluate"), data=body, content_type="application/json").status_code, 400)
         self.assertEqual(Assessment.objects.count(), 0)
@@ -119,6 +132,13 @@ class DecisionTests(BaseTest):
         self.assertEqual((body["officer_decision"], body["log"][0]["actor"]), ("approved", "officer1"))
         self.assertEqual(self.post("decision-event", {"event_type": "human_decline_recorded"}, pk).status_code, 409)
         self.assertEqual(Assessment.objects.get(pk=pk).officer_decision, "approved")
+
+        # the same application cannot be decided again in a second assessment
+        first, second = (self.create({**MEDIUM, "customer_reference": "TEST-002"}) for _ in range(2))
+        self.assertEqual(self.post("decision-event", {"event_type": "human_decision_recorded"}, first).status_code, 200)
+        self.assertEqual(self.post("decision-event", {"event_type": "human_decline_recorded"}, second).status_code, 409)
+        self.assertEqual(Assessment.objects.get(pk=second).officer_decision, "")
+        self.assertEqual(self.post("evaluate", {**LOW, "customer_reference": "test-002"}).status_code, 409)
 
     def test_unknown_event_or_assessment(self):
         pk = self.create(LOW)
@@ -144,6 +164,12 @@ class DecisionTests(BaseTest):
         self.create(LOW), self.create(HIGH)
         stats = self.client.get(reverse("recent-assessments")).json()["stats"]
         self.assertEqual((stats["total"], stats["low"], stats["medium"], stats["high"], stats["waiting"]), (2, 1, 0, 1, 2))
+        with mock.patch.object(views, "PAGE_SIZE", 1):
+            pages = [self.client.get(reverse("recent-assessments"), {"page": page}).json() for page in (1, 2)]
+        self.assertEqual([(len(p["items"]), p["pages"]) for p in pages], [(1, 2), (1, 2)])
+        self.assertNotEqual(pages[0]["items"], pages[1]["items"])
+        self.create({**LOW, "customer_name": "Sara"})
+        self.assertEqual([i["customer_name"] for i in self.client.get(reverse("recent-assessments"), {"q": "sar"}).json()["items"]], ["Sara"])
 
 
 class AgentTests(BaseTest):
@@ -235,7 +261,12 @@ class AiReplyTests(BaseTest):
                      "نوصي برفض الطلب.", "القرض مرفوض.", "تَمَّتِ المُوافَقة.",
                      "Grant the loan.", "Refuse the application.", "Turn down this request.", "The bank can go ahead with this loan.", "This customer deserves the loan.",
                      "The loan is safe to give.", "Give the customer the loan.", "ننصح بمنح القرض.", "يُفضّل عدم إعطاء القرض.", "امنح العميل القرض.", "لا تعطوه القرض.",
-                     "Lend the money.", "Go ahead and fund this loan.", "Say no to this customer.", "Offer him the loan.", "لا ننصح بإقراض هذا العميل.", "القرض آمن ويمكن صرفه.", "يمكن للبنك المضي في القرض.", "أوافق على هذا الطلب."):
+                     "Lend the money.", "Go ahead and fund this loan.", "Say no to this customer.", "Offer him the loan.", "لا ننصح بإقراض هذا العميل.", "القرض آمن ويمكن صرفه.", "يمكن للبنك المضي في القرض.", "أوافق على هذا الطلب.",
+                     "Approve before Friday.", "The agent approves the loan.", "Approved by the agent.", "Approved by the officer.", "Before anything else, reject the loan.",
+                     "قُبل الطلب.", "قبل كل شيء ارفض الطلب.", "الوكيل يوافق على القرض.", "وافق على الطلب.",
+                     "You may hand over the funds to this customer.", "This request passes.", "We are happy to authorize the credit.", "The bank ought to turn this one away.",
+                     "The applicant is not suitable for credit.", "Green light for this case.", "Sign the contract with the customer.", "لا مانع من إتمام القرض.",
+                     "الطلب مستوفٍ ويمكن توقيع العقد.", "يجب استبعاد هذا العميل.", "الأفضل عدم التعامل مع هذا الطلب.", "نعطي العميل المبلغ المطلوب."):
             with self.subTest(text=text):
                 self.assertTrue(agent.makes_decision(text))
 
@@ -244,12 +275,13 @@ class AiReplyTests(BaseTest):
                      "Ask for a bank statement.", "Low risk case, ready for standard approval checklist", "الموظف هو من يقرر الموافقة.", "تحقق من الدخل قبل الموافقة.", "اطلب كشف حساب.",
                      "Ask why a previous loan was declined.", "اسأل العميل إن كان قد رُفض له قرض سابق.", "Give the customer a list of documents.",
                      "Given the large loan, check the income.", "Give details about the credit history.", "The officer decides whether to grant the loan.",
-                     "Can the customer offer collateral for the loan?", "Discuss a smaller loan with the customer.", "هل لديك قروض أخرى؟"):
+                     "Can the customer offer collateral for the loan?", "Discuss a smaller loan with the customer.", "هل لديك قروض أخرى؟",
+                     "Confirm the income before any approval.", "الوكيل لا يوافق ولا يرفض.", "راجع كشف الحساب قبل أن توافق."):
             with self.subTest(text=text):
                 self.assertFalse(agent.makes_decision(text))
 
     def test_wrong_score_is_refused(self):
-        for text in ("The score is 99.", "The score was 99.", "The risk score for this case is 99.", "الدرجة هي 99."):
+        for text in ("The score is 99.", "The score was 99.", "The risk score for this case is 99.", "الدرجة هي 99.", "Scored 99 of 100.", "The score is 27, not 99 of 100."):
             with self.subTest(text=text):
                 self.assertTrue(agent.states_wrong_score(text, 27))
         for text in ("The score is 27 of 100.", "The score reflects 3 missed payments.", "The score is based on 6 facts.", "The score is high because of the 60-month duration.",

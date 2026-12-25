@@ -1,4 +1,5 @@
 import os
+import ssl
 import sys
 from pathlib import Path
 from urllib.parse import unquote, urlparse
@@ -73,6 +74,7 @@ AUTH_PASSWORD_VALIDATORS = [
 DATABASE_URL = os.getenv("DATABASE_URL", "")
 if DATABASE_URL:
     parsed = urlparse(DATABASE_URL)
+    local = parsed.hostname in (None, "localhost", "127.0.0.1", "::1")
     if parsed.scheme not in ("mysql", "mysql2"):
         raise ImproperlyConfigured("DATABASE_URL must start with mysql://. Leave it empty to use SQLite.")
     DATABASES = {"default": {
@@ -82,7 +84,8 @@ if DATABASE_URL:
         "PASSWORD": unquote(parsed.password or ""),
         "HOST": parsed.hostname or "localhost",
         "PORT": str(parsed.port or 3306),
-        "OPTIONS": {"charset": "utf8mb4", "ssl": {"check_hostname": False}},
+        # another computer: check its certificate (MYSQL_SSL_CA is the CA file of a private server)
+        "OPTIONS": {"charset": "utf8mb4", **({} if local else {"ssl": ssl.create_default_context(cafile=os.getenv("MYSQL_SSL_CA") or None)})},
     }}
 else:
     DATABASES = {"default": {"ENGINE": "django.db.backends.sqlite3", "NAME": os.getenv("SQLITE_PATH") or BASE_DIR / "db.sqlite3"}}

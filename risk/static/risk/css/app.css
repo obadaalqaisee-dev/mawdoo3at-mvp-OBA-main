@@ -53,6 +53,8 @@ table { width: 100%; border-collapse: collapse; text-align: start; font-size: 14
 th, td { padding: 11px 8px; border-bottom: 1px solid var(--line); text-align: start; }
 th { color: var(--slate); font-size: 12px; }
 
+.pages { display: flex; gap: 12px; align-items: center; }
+
 /* overview */
 .hero { background: var(--navy); border-radius: 16px; padding: 36px 40px; }
 .hero h1 { color: #fff; margin-bottom: 10px; }

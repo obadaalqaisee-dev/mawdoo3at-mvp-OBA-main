@@ -63,9 +63,10 @@
 
   <section id="list-view" class="view hidden">
     <h1>{% t "Assessments" %}</h1>
-    <div class="card"><p>{% t "The last 50 applications. Click one to open it." %}</p><div class="table-wrap"><table>
+    <div class="card"><p>{% t "Click an application to open it." %}</p><label>{% t "Search by name or reference" %}<input type="search" id="search" maxlength="120"></label><div class="table-wrap"><table>
       <thead><tr><th>{% t "Applicant" %}</th><th>{% t "Reference" %}</th><th>{% t "Score" %}</th><th>{% t "Risk" %}</th><th>{% t "Decision" %}</th><th>{% t "Date" %}</th></tr></thead>
-      <tbody id="table"></tbody></table></div></div>
+      <tbody id="table"></tbody></table></div>
+      <div class="pages"><button class="secondary" id="previous">{% t "Previous" %}</button><span id="page" dir="ltr"></span><button class="secondary" id="next">{% t "Next" %}</button></div></div>
   </section>
 
   <section id="model-view" class="view hidden">

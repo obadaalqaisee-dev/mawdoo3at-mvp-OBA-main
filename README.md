@@ -71,7 +71,7 @@ All need a login except `health`.
 | Endpoint | Use |
 |---|---|
 | `GET /api/health` | Is the app running? |
-| `GET /api/assessments/recent` | Last 50 assessments and totals |
+| `GET /api/assessments/recent` | Assessments (50 a page, `?page=` and `?q=` to search) and totals |
 | `POST /api/assessments/evaluate` | Score a new application |
 | `GET /api/assessments/<id>` | Open a saved assessment |
 | `POST /api/assessments/<id>/events` | Ask for review, approve or decline |
@@ -85,7 +85,7 @@ docker build -t mawdoo3at .
 docker run -p 3000:3000 -v mawdoo3at:/data -e DJANGO_SECRET_KEY=a-long-random-text -e DJANGO_SUPERUSER_USERNAME=officer -e DJANGO_SUPERUSER_PASSWORD=choose-a-password mawdoo3at
 ```
 
-For a public server, also set the last lines of `.env.example`.
+For a public server, also set the last lines of `.env.example`. Without Docker, run `python manage.py collectstatic` once, or the page has no styles.
 
 ## More
 

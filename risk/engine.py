@@ -26,6 +26,9 @@ EXPLAIN = {
     "credit_amount": ("Requested amount", "The amount is large.", "The amount is not large."),
     "employment_years": ("Employment", "The customer started this job a short time ago.", "The customer has a stable job."),
 }
+# These groups are close to the average customer, so the texts above would say too much.
+NEAR_AVERAGE = {("checking_status", "under_200"), ("credit_history", "existing_paid"), ("credit_history", "none"), ("employment_years", "1_to_4")}
+NEAR_AVERAGE_TEXT = "Close to the average customer: only a small effect."
 ACTIONS = {
     "approve": "Do the standard checks, then record your decision.",
     "review": "Check the income and the current loans before you decide.",
@@ -57,15 +60,20 @@ def score_application(data: dict[str, Any]) -> dict[str, Any]:
     weights = load_weights()
     contributions = []
     for feature in FEATURES:
-        points = weights["points"][feature][group_of(feature, data[feature])]
+        group = group_of(feature, data[feature])
+        points = weights["points"][feature][group]
         label, risk_text, safe_text = EXPLAIN[feature]
         direction = "risk" if points > 0 else "protective" if points < 0 else "neutral"
         text = risk_text if points > 0 else safe_text if points < 0 else "No clear effect."
+        if (feature, group) in NEAR_AVERAGE:
+            text = NEAR_AVERAGE_TEXT
         contributions.append({"key": feature, "label": label, "value": points, "direction": direction, "explanation": text})
     total = weights["base"] + sum(item["value"] for item in contributions)
     probability = min(max(1 / (1 + math.exp(-total / 10)), 0.05), 0.95)
     score = round(probability * 100)
-    band = band_for(score / 100)
+    band = band_for(probability)  # the same rule as in scripts/train_score.py
+    if band != band_for(score / 100):
+        score += 1  # 20.3 is above the limit of 20, so show 21: the number and the level always agree
     decision = {"low": "approve", "medium": "review", "high": "decline"}[band]
     return {
         "risk_score": score,
